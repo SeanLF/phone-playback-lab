@@ -64,6 +64,10 @@ run = "node tools/bad-link-fixture.ts"
 description = "Every Service Worker variant against the plain path, playsvideo's plan and ffmpeg, over the default test file too (~2 min, after `mise run media`; ci runs the 30 s file only)"
 run = "DIFF_FILE=www/media/long-h264-eac3.mkv pnpm exec vitest run tools/differential"
 
+[tasks.plan-graph]
+description = "Sync GitHub Project waves and the pinned Plan issue (requires gh with project scope)"
+run = "node tools/plan-graph.ts"
+
 [tasks.ci]
 description = "Every check, then the build"
 depends = ["lint", "types", "unused", "imports", "length", "test", "secrets", "build"]
