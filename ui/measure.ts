@@ -91,6 +91,16 @@ export async function measure(v: HTMLVideoElement, { arm, startT0, seeks, report
     const ts = performance.now();
     performance.mark(`jump ${i + 1}`, { startTime: ts, detail: { to: target } });
     const { pictureAt, movedAt } = await jump(v, target, ts, log);
+    // Decoder state after each jump: tells "no frames decoded" from "decoded but not shown".
+    const q = v.getVideoPlaybackQuality();
+    const decoded = (v as HTMLVideoElement & { webkitDecodedFrameCount?: number }).webkitDecodedFrameCount;
+    const ranges = Array.from(
+      { length: v.buffered.length },
+      (_, k) => `${v.buffered.start(k).toFixed(1)}-${v.buffered.end(k).toFixed(1)}`,
+    );
+    log?.(
+      `after jump ${i + 1}: total=${q.totalVideoFrames} dropped=${q.droppedVideoFrames} corrupted=${q.corruptedVideoFrames} decoded=${decoded ?? '?'} ready=${v.readyState} net=${v.networkState} buffered=${ranges.join(',')}`,
+    );
     report.seek({
       type: 'jump',
       arm,
