@@ -1,5 +1,8 @@
 // The control plane end to end: a lab server on a real socket, the fake remote on its control stream,
 // the typed client the tools use (server/lab-harness.ts). Each preflight check has a case where only it fails.
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { safe } from '@orpc/client';
 import { afterEach, describe, expect, it } from 'vitest';
 import { HEAD, type Lab, OLD, round, start, status, stopAll, until } from './lab-harness.ts';
@@ -162,6 +165,22 @@ describe('abort and failure', () => {
     );
     expect(s).toMatchObject({ round: null, last: { outcome: 'aborted' } });
     expect(l.results('r1').round?.tests.map((t) => t.status)).toEqual(['failed', 'failed']);
+  });
+
+  it('abort clears the link and idles the phone even when the event log can no longer be written', async () => {
+    const runs = mkdtempSync(join(tmpdir(), 'lab-runs-'));
+    const l = await start({ runs });
+    const f = await l.phone();
+    await round(l, ['sws/index.html?fake=hang'], { sim: true });
+    await until(
+      () => status(l),
+      (s) => s.round?.running.length === 1,
+    );
+    rmSync(runs, { recursive: true });
+    await safe(l.ctl.round.abort({}));
+    expect(await l.ctl.link.get()).toEqual({ delayMs: 0, jitterMs: 0, slowPct: 0, bwKbps: 0 });
+    expect(f.messages.at(-1)).toEqual({ go: 'idle.html' });
+    expect((await status(l)).round).toBeNull();
   });
 
   it('abort with no round running still clears the link and idles the phone', async () => {

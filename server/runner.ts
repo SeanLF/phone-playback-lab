@@ -5,35 +5,11 @@
 // round fails after wakeTimeoutMs). However a round ends, the link is cleared and the phone idled.
 import { randomBytes } from 'node:crypto';
 import type { LabEvent, Stored } from '../ui/events.ts';
-import type { Events } from './events.ts';
 import type { Link } from './files.ts';
-import type { Phones } from './phones.ts';
 import { preflight, type Refusal } from './preflight.ts';
 import type { Summary } from './results.ts';
+import type { RunnerDeps, Spec } from './runner-types.ts';
 import { type Decision, decide, ended, type Slots, slots, started } from './schedule.ts';
-
-export interface Spec {
-  name: string;
-  label: string;
-  pages: { page: string; label: string }[];
-  sim: boolean;
-  concurrency: number;
-  staggerMs: number;
-  to: string;
-}
-
-export interface RunnerDeps {
-  phones: Phones;
-  link: Link;
-  events: Pick<Events, 'record' | 'subscribe'>;
-  // The commit checked out and the build stamp of www/ (null: none), read at each preflight.
-  head: () => string;
-  built: () => string | null;
-  // Writes the round's results; returns its summary per arm.
-  save: (name: string, label: string, events: Stored[]) => Summary[];
-  pageTimeoutMs: number;
-  wakeTimeoutMs: number;
-}
 
 // The simulated bad link: 300–450 ms per request, 15 Mbit/s per response.
 const SIM: Link = { delayMs: 300, jitterMs: 150, slowPct: 0, bwKbps: 15_000 };
@@ -89,11 +65,17 @@ export function runner(d: RunnerDeps) {
     return d.phones.send(to, { go: 'idle.html' }).catch(() => 0);
   };
 
-  // Records a test-failed for every test of the round that hasn't ended, started or not.
-  const failRest = (r: Run, reason: string) => {
-    for (const test of r.running.keys()) d.events.record({ type: 'test-failed', test, reason });
-    for (const q of r.queue.slice(r.slots.next))
-      d.events.record({ type: 'test-failed', test: q.test, reason: `Not run: ${reason}` });
+  // Records a test-failed for every test of the round that hasn't ended, started or not. Returns the
+  // error instead of throwing (the event log unwritable), so the link and phone are cleared regardless.
+  const failRest = (r: Run, reason: string): unknown => {
+    try {
+      for (const test of r.running.keys()) d.events.record({ type: 'test-failed', test, reason });
+      for (const q of r.queue.slice(r.slots.next))
+        d.events.record({ type: 'test-failed', test: q.test, reason: `Not run: ${reason}` });
+      return null;
+    } catch (e) {
+      return e;
+    }
   };
 
   const interrupt = (r: Run, reason: string) => {
@@ -201,9 +183,10 @@ export function runner(d: RunnerDeps) {
 
   // A round that ended by itself: its unfinished tests fail with its error, it lets go, the link clears.
   async function settle(r: Run, error: string | null): Promise<void> {
-    if (error) failRest(r, error);
+    const unrecorded = error ? failRest(r, error) : null;
     release(r);
     await idle(r.spec.to);
+    if (unrecorded) throw unrecorded;
   }
 
   // However the round ended: clear the link, idle the phone, write the results. An aborted round was
@@ -285,13 +268,16 @@ export function runner(d: RunnerDeps) {
     // Stops the running round, if any; in every case clears the link and idles the phone.
     async abort(to: string): Promise<{ aborted: string | null; idled: number }> {
       const r = active;
+      let unrecorded: unknown = null;
       if (r) {
         r.aborted = true;
-        failRest(r, 'Round aborted.');
+        unrecorded = failRest(r, 'Round aborted.');
         release(r);
         r.poke();
       }
-      return { aborted: r?.spec.name ?? null, idled: await idle(r?.spec.to ?? to) };
+      const idled = await idle(r?.spec.to ?? to);
+      if (unrecorded) throw unrecorded;
+      return { aborted: r?.spec.name ?? null, idled };
     },
   };
 }

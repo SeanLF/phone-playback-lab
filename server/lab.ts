@@ -12,7 +12,8 @@ import { fileRoutes, type Link } from './files.ts';
 import { allowedHosts } from './hosts.ts';
 import { phones } from './phones.ts';
 import { rowsFromEvents, summarize } from './results.ts';
-import { type RunnerDeps, runner } from './runner.ts';
+import { runner } from './runner.ts';
+import type { RunnerDeps } from './runner-types.ts';
 
 export interface LabOptions {
   // The repository (for HEAD), the served pages and where rounds are written.
