@@ -109,6 +109,17 @@ async function hold(page: Page, path: string) {
   return { requested: requested.promise, release: gate.send };
 }
 
+// The Mac never answers the frame: past the cap the skeleton must give way, so Start and the pill show.
+async function checkStuckFrame(browser: Browser): Promise<void> {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+  await page.route('**/idle.html', () => new Promise(() => {}));
+  await page.goto(`${origin}/remote.html`, { waitUntil: 'commit' });
+  const loading = page.locator('body[data-loading]');
+  await loading.waitFor({ state: 'detached', timeout: 8000 }).catch(() => {});
+  check((await loading.count()) === 0, 'stuck frame: skeleton never gave way');
+  await page.close();
+}
+
 async function checkReload(
   browser: Browser,
   viewport: (typeof viewports)[number],
@@ -220,6 +231,7 @@ try {
       await checkReload(browser, viewport, 'dark', viewport.width === 390 ? 'frame' : 'state');
       await checkReload(browser, viewport, 'light', viewport.width === 390 ? 'state' : 'frame');
     }
+    await checkStuckFrame(browser);
   } finally {
     await browser.close();
   }

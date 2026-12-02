@@ -23,6 +23,8 @@ const firstFrame = new Promise<void>((resolve) => {
     resolve();
   }
   frame.addEventListener('load', loaded);
+  // A failed load (the Mac unreachable) still ends the wait.
+  frame.addEventListener('error', () => resolve(), { once: true });
   loaded();
 });
 
@@ -177,7 +179,11 @@ frame.addEventListener('load', () => {
   setTimeout(show, 1500);
 });
 
-// Keep the skeleton up until the iframe has loaded and the initial wake and connection states are known.
-void Promise.all([firstFrame, firstWake, firstConnection(control), firstConnection(lab)]).then(() => {
+// Keep the skeleton up until the iframe has loaded and the initial wake and connection states are known,
+// at most 5 s: past that, the pill and the Start button must show whatever is wrong (Mac down, no wake lock).
+const SKELETON_MAX_MS = 5000;
+const settled = Promise.all([firstFrame, firstWake, firstConnection(control), firstConnection(lab)]);
+const capped = new Promise<void>((resolve) => setTimeout(resolve, SKELETON_MAX_MS));
+void Promise.race([settled, capped]).then(() => {
   document.body.removeAttribute('data-loading');
 });
