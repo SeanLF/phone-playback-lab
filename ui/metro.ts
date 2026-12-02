@@ -31,7 +31,7 @@ const liveText = (l: LiveStop) =>
     ? 'Loading the test page'
     : l.phase === 'waiting'
       ? 'About to jump'
-      : svg`<tspan class="live-word">Measuring… </tspan>${fmtMs(l.elapsedMs)}`;
+      : `Measuring… ${fmtMs(l.elapsedMs)}`;
 
 // A station's second line, only when it says something the columns can't.
 function stationSub(t: TestState, live: LiveStop | null, open: boolean): TemplateResult | string {
@@ -51,20 +51,23 @@ function station(t: TestState, index: number, y: number, live: LiveStop | null, 
   const sub = stationSub(t, live, open);
   const slow = slowNote(t, s);
   const nameY = sub || slow ? y - 3 : y + 5;
+  const name = `Test ${index + 1} · ${pageLabel(t.page)}`;
+  const first = open ? '' : fmtMs(s.firstPicture).replace('–', '');
   return svg`<g class="station ${t.status}" data-id=${t.test} tabindex="0" role="listitem"
-      aria-label=${`Test ${index + 1}: ${pageLabel(t.page)}. ${t.status}. First picture ${fmtMs(s.firstPicture)}, typical jump ${fmtMs(s.typicalJump)}, ${s.failed} failed.`}>
+      aria-label=${`${name}. ${t.status}.${first ? ` First picture ${first}.` : ''} Typical jump ${fmtMs(s.typicalJump)}, ${s.failed} failed.`}>
     <rect class="hit" x="0" y=${y - ROW.station / 2} width="100%" height=${ROW.station}></rect>
+    ${t.status === 'running' ? svg`<circle class="active-ring" cx=${LINE_X} cy=${y} r="11"></circle>` : ''}
     <circle class="dot" cx=${LINE_X} cy=${y} r="7"></circle>
-    <text class="name" x=${TEXT_X} y=${nameY}>${pageLabel(t.page)}</text>
+    <text class="name" x=${TEXT_X} y=${nameY}>${name}</text>
     ${sub ? svg`<text class="sub" x=${TEXT_X} y=${y + 13}>${sub}</text>` : ''}
-    ${cell('first', nameY, t.status === 'waiting' ? '' : fmtMs(s.firstPicture).replace('–', ''))}
+    ${cell('first', nameY, first)}
     ${cell('jump', nameY, s.typicalJump === null ? '' : fmtMs(s.typicalJump))}
     ${cell('jump', y + 13, slow, 'slow')}
     ${cell('failed', nameY, s.failed ? `${s.failed} failed` : '', 'bad')}
   </g>`;
 }
 
-function stopState(s: Stop, now: LiveStop | null): { state: string; value: string | TemplateResult } {
+function stopState(s: Stop, now: LiveStop | null): { state: string; value: string } {
   if (s.failed) return { state: 'failed', value: shortWhy(s.why) };
   if (s.made) return { state: 'made', value: fmtMs(s.ms) };
   return now ? { state: 'next', value: liveText(now) } : { state: 'pending', value: '' };

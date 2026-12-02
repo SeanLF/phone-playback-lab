@@ -18,11 +18,10 @@ function header(r: RoundState, now: number): TemplateResult {
   const p = progress(r);
   const failed = p.failedRuns ? html` · <span class="bad">${p.failedRuns} failed</span>` : nothing;
   const e = eta(r, now);
-  const where = p.ended
-    ? html`Done · ${p.total} runs${failed}`
-    : html`${p.test ? `Test ${p.test} of ${p.total}` : `${p.total} tests planned`}${failed}${
-        e.leftMs !== null ? ` · ${left(e.leftMs)}` : ''
-      }`;
+  const count = `${p.total} ${p.total === 1 ? 'test' : 'tests'}`;
+  const where = html`${p.ended ? `Done · ${count}` : p.test ? count : `${count} planned`}${failed}${
+    e.leftMs !== null ? ` · ${left(e.leftMs)}` : ''
+  }`;
   const pct = Math.round(p.fraction * 100);
   return html`<header class="head">
     <h1>${r.label}</h1>

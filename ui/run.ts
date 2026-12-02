@@ -133,8 +133,10 @@ function connect(): void {
   });
   source.addEventListener('message', (e: MessageEvent<string>) => {
     const before = round?.round;
+    const active = running();
     round = reduce(round, JSON.parse(e.data) as Stored);
-    if (round?.round !== before) picked = null;
+    // A station picked for inspection stays open until the live track moves on.
+    if (round?.round !== before || running() !== active) picked = null;
     document.title = round ? `Run: ${round.label}` : 'Live run';
     draw();
     tick();

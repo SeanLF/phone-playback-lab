@@ -55,8 +55,7 @@
   .metro { display: block; font: 13px -apple-system, system-ui, sans-serif; overflow: visible; }
   .num { text-anchor: end; font-variant-numeric: tabular-nums; fill: var(--fg); font-weight: 600; }
   .num.live { fill: var(--line); font-weight: 500; }
-  .num.bad { fill: var(--bad); }
-  .num.bad { font-weight: 500; }
+  .num.bad { fill: var(--bad); font-weight: 500; }
   .num.slow { fill: var(--muted); font-weight: 400; font-size: 12px; }
   /* Each track is grey; its fill (ui/line-fill.ts) draws the reached share over it in the line's
      blue, a dash along the path whose round cap is the soft leading edge. A fill stopped by a
@@ -71,6 +70,7 @@
   @media (hover: hover) and (pointer: fine) { [data-id]:hover .hit { fill: light-dark(rgb(0 0 0 / 0.035), rgb(255 255 255 / 0.05)); } }
   [data-id]:focus-visible .hit { fill: light-dark(rgb(0 0 0 / 0.05), rgb(255 255 255 / 0.07)); }
   .dot { fill: var(--card); stroke: var(--line); stroke-width: 2; }
+  .active-ring { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
   .station.waiting .dot, .stop.pending .dot { stroke: var(--sep); }
   .station.done .dot, .station.failed .dot, .station.running .dot, .stop.made .dot { fill: var(--line); }
   .stop.failed .dot { stroke: var(--bad); }
@@ -81,9 +81,11 @@
   .stop.pending .stop-name { fill: var(--muted); }
   .pulse { fill: var(--line); transform-box: fill-box; transform-origin: center; animation: pulse 1.6s ease-out infinite; }
   @keyframes pulse { from { opacity: 0.45; scale: 1; } to { opacity: 0; scale: 2.6; } }
-  /* Narrow: first picture lives in the standings and the tooltip; the line keeps name, jump, failed. */
+  /* Narrow: step values share the right edge. Station rows keep name, jump and failed. */
   @media (max-width: 560px) {
-    .c-first:not(.stop-val), .live-word { display: none; }
+    .c-first:not(.stop-val) { display: none; }
+    .c-first.stop-val { translate: 170px; }
+    .c-jump.stop-val { translate: 80px; }
     .standings th:nth-child(3), .standings td:nth-child(3), .standings th:nth-child(5), .standings td:nth-child(5) { display: none; }
     .standings .results th, .standings .results td { padding-left: 12px; padding-right: 12px; }
   }
