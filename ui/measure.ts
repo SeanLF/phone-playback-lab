@@ -46,10 +46,14 @@ const firstFrame = (v: HTMLVideoElement): Promise<number | null> =>
 
 // One jump: returns when the picture at the target showed (pictureAt) and the clock moved past it
 // (movedAt), as performance.now() times; null for what never happened within 30 s.
-async function jump(v: HTMLVideoElement, target: number, ts: number) {
+async function jump(v: HTMLVideoElement, target: number, ts: number, log?: (line: string) => void) {
   let pictureAt: number | null = null,
-    movedAt: number | null = null;
+    movedAt: number | null = null,
+    missed = 0;
   const cb: VideoFrameRequestCallback = (now, md) => {
+    // Frames whose own time is far from the target: log the first few, so a timeline shift shows its size.
+    if (Math.abs(md.mediaTime - target) >= 2 && missed++ < 3)
+      log?.(`frame mediaTime=${md.mediaTime.toFixed(3)} currentTime=${v.currentTime.toFixed(3)} target=${target}`);
     if (Math.abs(md.mediaTime - target) < 2) {
       const [at, c] = frameTime(now, md);
       clock = c;
@@ -86,7 +90,7 @@ export async function measure(v: HTMLVideoElement, { arm, startT0, seeks, report
     }
     const ts = performance.now();
     performance.mark(`jump ${i + 1}`, { startTime: ts, detail: { to: target } });
-    const { pictureAt, movedAt } = await jump(v, target, ts);
+    const { pictureAt, movedAt } = await jump(v, target, ts, log);
     report.seek({
       type: 'jump',
       arm,
