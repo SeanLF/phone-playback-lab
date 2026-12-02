@@ -123,8 +123,16 @@ export async function measure(
       { length: v.buffered.length },
       (_, k) => `${v.buffered.start(k).toFixed(1)}-${v.buffered.end(k).toFixed(1)}`,
     );
+    // After a jump with no picture (#29): is the clock moving? A paused or stuck player differs from one
+    // that plays without presenting.
+    let still = '';
+    if (pictureAt === null) {
+      const ct0 = v.currentTime;
+      await sleep(1000);
+      still = ` paused=${v.paused} seeking=${v.seeking} ended=${v.ended} time=${v.currentTime.toFixed(2)} moved1s=${(v.currentTime - ct0).toFixed(2)} rate=${v.playbackRate}`;
+    }
     log?.(
-      `after jump ${i + 1}: total=${q.totalVideoFrames} dropped=${q.droppedVideoFrames} corrupted=${q.corruptedVideoFrames} decoded=${decoded ?? '?'} ready=${v.readyState} net=${v.networkState} buffered=${ranges.join(',')}`,
+      `after jump ${i + 1}: total=${q.totalVideoFrames} dropped=${q.droppedVideoFrames} corrupted=${q.corruptedVideoFrames} decoded=${decoded ?? '?'} ready=${v.readyState} net=${v.networkState} buffered=${ranges.join(',')}${still}`,
     );
     report.seek({
       type: 'jump',

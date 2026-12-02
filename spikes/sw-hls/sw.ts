@@ -268,7 +268,10 @@ self.addEventListener('fetch', (e) => {
       try {
         const s = await session(`${segSec}/${file}`, file, segSec, url, name);
         const res = await answer(s, name, url, e.request);
-        log(`req ${name} range=${e.request.headers.get('range') ?? '-'} ${Math.round(performance.now() - ts)}ms`);
+        // test= ties the request to the test whose player made it (the session's ?r).
+        log(
+          `req ${name} test=${s.opts.test ?? '-'} range=${e.request.headers.get('range') ?? '-'} ${Math.round(performance.now() - ts)}ms`,
+        );
         return res;
       } catch (err) {
         const abandoned = (err as Error)?.name === 'AbortError';
