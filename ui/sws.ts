@@ -40,7 +40,7 @@ try {
   const query = `ahead=${ahead}${exact ? '&exact=1' : ''}${tail ? '&tail=exact' : ''}${stream ? '&stream=1' : ''}${r ? `&r=${encodeURIComponent(r)}` : ''}&fresh=${Date.now()}`;
   v.src = bw ? `${base}master.m3u8?bw=${bw}&${query}` : `${base}index.m3u8?${query}`;
   v.play().catch((e: Error) => log(`play() ${e.name}`));
-  await measure(v, { arm, startT0: t0, seeks, log, report });
+  await measure(v, { arm, startT0: t0, seeks, log, report, nudge: q.has('nudge') });
   report.done();
 } catch (e) {
   status.fail(String(e));

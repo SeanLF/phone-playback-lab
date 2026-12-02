@@ -17,6 +17,8 @@ export interface MeasureOptions {
   seeks: number[] | null;
   report: Reporter;
   log?: (line: string) => void;
+  /** Diagnosis (#29): after a jump with no picture, try to bring the picture back and log what worked. */
+  nudge?: boolean;
 }
 
 // When a frame reached the screen. presentationTime comes from the compositor, so main-thread work
@@ -74,7 +76,30 @@ async function jump(v: HTMLVideoElement, target: number, ts: number, log?: (line
   return { pictureAt, movedAt };
 }
 
-export async function measure(v: HTMLVideoElement, { arm, startT0, seeks, report, log }: MeasureOptions) {
+// Whether a frame is presented within ms.
+const frameWithin = (v: HTMLVideoElement, ms: number) =>
+  new Promise<boolean>((res) => {
+    const t = setTimeout(() => res(false), ms);
+    v.requestVideoFrameCallback(() => {
+      clearTimeout(t);
+      res(true);
+    });
+  });
+
+// After a jump with no picture: pause and play, then a small seek, logging whether frames come back.
+async function nudge(v: HTMLVideoElement, i: number, log?: (line: string) => void) {
+  v.pause();
+  await v.play().catch(() => {});
+  if (await frameWithin(v, 1500)) return log?.(`nudge jump ${i + 1}: picture back after pause/play`);
+  v.currentTime += 0.05;
+  if (await frameWithin(v, 3000)) return log?.(`nudge jump ${i + 1}: picture back after a 50 ms seek`);
+  log?.(`nudge jump ${i + 1}: no picture after pause/play or a 50 ms seek`);
+}
+
+export async function measure(
+  v: HTMLVideoElement,
+  { arm, startT0, seeks, report, log, nudge: tryNudge }: MeasureOptions,
+) {
   performance.mark('load', { startTime: startT0 });
   const firstFrameMs = timing('startup', startT0, await firstFrame(v));
   const jumps = jumpTargets(v.duration, seeks);
@@ -113,6 +138,7 @@ export async function measure(v: HTMLVideoElement, { arm, startT0, seeks, report
       wasPaused,
       dropped: v.getVideoPlaybackQuality().droppedVideoFrames,
     });
+    if (tryNudge && pictureAt === null) await nudge(v, i, log);
   }
   // Measured: stop playing, so a finished test doesn't keep streaming.
   v.pause();
