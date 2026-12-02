@@ -4,6 +4,8 @@
 import { type FileHandle, open } from 'node:fs/promises';
 
 const ID = {
+  crc32: 0xbf,
+  void: 0xec,
   segment: 0x18538067,
   seekHead: 0x114d9b74,
   seekId: 0x53ab,
@@ -58,14 +60,16 @@ const float = (b: Uint8Array) => {
   return b.byteLength === 4 ? view.getFloat32(0) : view.getFloat64(0);
 };
 
-// The elements in `b`, which starts at absolute offset `base`.
+// The elements in `b`, which starts at absolute offset `base`. Skip global CRC-32 and Void payloads.
 function* children(b: Uint8Array, base: number): Generator<Element> {
   for (let at = 0; at < b.byteLength; ) {
     const [id, idLen] = vint(b, at, true);
     const [size, sizeLen] = vint(b, at + idLen, false);
     const start = at + idLen + sizeLen;
-    yield { id, at: base + at, start: base + start, end: base + start + size, data: b.subarray(start, start + size) };
-    at = start + size;
+    const end = start + size;
+    if (id !== ID.crc32 && id !== ID.void)
+      yield { id, at: base + at, start: base + start, end: base + end, data: b.subarray(start, end) };
+    at = end;
   }
 }
 
