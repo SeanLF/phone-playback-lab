@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { Hono, type MiddlewareHandler } from 'hono';
 import { bankRound } from './bank.ts';
 import { writeBankPages } from './bank-pages.ts';
-import { readStamp, type Stamp, sourcesHash } from './build-stamp.ts';
+import { readStamp, type Stamp, sourcesHash, uncommittedSources } from './build-stamp.ts';
 import { controlRoutes } from './control.ts';
 import { eventRoutes } from './events.ts';
 import { fileRoutes, type Link } from './files.ts';
@@ -24,11 +24,12 @@ export interface LabOptions {
   www: string;
   runs: string;
   link: Link;
-  // The commit checked out, the page sources' hash now, and www/'s build stamp (default: from the repo
-  // and www/build.json, server/build-stamp.ts).
+  // The commit checked out, the page sources' hash now, www/'s build stamp and whether the page sources
+  // have uncommitted changes (default: from the repo and www/build.json, server/build-stamp.ts).
   head?: () => string;
   sources?: () => string;
   built?: () => Stamp | null;
+  uncommitted?: () => boolean;
   pageTimeoutMs?: number;
   wakeTimeoutMs?: number;
   // Which Host headers are served (default: this Mac's own names).
@@ -67,6 +68,7 @@ export function lab(o: LabOptions): { app: Hono; control: Hono } {
     head: o.head ?? (() => execFileSync('git', ['rev-parse', 'HEAD'], { cwd: o.repo, encoding: 'utf8' }).trim()),
     sources: o.sources ?? (() => sourcesHash(o.repo)),
     built: o.built ?? (() => readStamp(o.www)),
+    uncommitted: o.uncommitted ?? (() => uncommittedSources(o.repo)),
     save: saver(o),
     pageTimeoutMs: o.pageTimeoutMs ?? 150_000,
     wakeTimeoutMs: o.wakeTimeoutMs ?? 15 * 60_000,

@@ -38,7 +38,7 @@ const LinkInput = v.object({
 });
 // Lower case: macOS file names ignore case, so Events.jsonl is events.jsonl.
 const RESERVED_NAMES = new Set(['events', 'latest']);
-const Checks = v.picklist(['phone', 'awake', 'build', 'page', 'link', 'round', 'name']);
+const Checks = v.picklist(['phone', 'awake', 'build', 'source', 'page', 'link', 'round', 'name']);
 const RoundInput = v.pipe(
   v.object({
     // Not a name the lab writes itself: a round's results go to runs/<name>.jsonl and www/data/<name>.json.

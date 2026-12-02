@@ -1,11 +1,11 @@
 // Whether a round may start: every check that fails, each with what to do about it. A round started
-// with the phone asleep, pages built from other sources than the tree's, the bad link still on or another round running
-// wastes the round or poisons its numbers. Pure: the caller gathers the facts.
+// with the phone asleep, pages built from other sources than the tree's or from uncommitted ones, the bad
+// link still on or another round running wastes the round or poisons its numbers. Pure: the caller gathers the facts.
 import type { Stamp } from './build-stamp.ts';
 import type { Link } from './files.ts';
 import type { PhoneState } from './phones.ts';
 
-type Check = 'phone' | 'awake' | 'build' | 'page' | 'link' | 'round';
+type Check = 'phone' | 'awake' | 'build' | 'source' | 'page' | 'link' | 'round';
 
 export interface Refusal {
   check: Check;
@@ -20,6 +20,8 @@ export interface Facts {
   // none). Only the page sources count: a commit that leaves them alone needs no rebuild.
   sources: string;
   built: Stamp | null;
+  // Whether the page sources have uncommitted changes; null: not asked (git is slow, so only at round.start).
+  uncommitted: boolean | null;
   link: Link;
   // The round running now, by name.
   running: string | null;
@@ -42,6 +44,7 @@ const CHECKS: Record<Check, (f: Facts, p: PhoneState | undefined) => string | nu
     if (f.built.build === f.sources) return null;
     return `The pages in www/ are built from other page sources (${short(f.built.build)}) than the tree has now (${short(f.sources)}): run \`mise run build\`.`;
   },
+  source: (f) => (f.uncommitted ? 'Page sources have uncommitted changes: commit them first.' : null),
   // Only the remote's own files: a test page loads fresh for each test, and reports its build itself.
   page: (f, p) =>
     !p || f.built === null || p.shell === f.built.shell

@@ -24,12 +24,14 @@ export function runner(d: RunnerDeps) {
   let active: Run | null = null;
   let last: Last | null = null;
 
-  const check = (to: string): Refusal[] =>
+  // At round.start only, git is asked whether the page sources are committed (too slow for every status).
+  const check = (to: string, starting = false): Refusal[] =>
     preflight({
       to,
       phone: d.phones.get(to),
       sources: d.sources(),
       built: d.built(),
+      uncommitted: starting ? d.uncommitted() : null,
       link: d.link,
       running: active?.spec.name ?? null,
     });
@@ -198,7 +200,7 @@ export function runner(d: RunnerDeps) {
 
     // Starts a round unless a check refuses it; returns the round's id and its tests, or the refusals.
     start(spec: Spec): { ok: true; id: string; tests: string[] } | { ok: false; refusals: Refusal[] } {
-      const refusals = check(spec.to);
+      const refusals = check(spec.to, true);
       if (refusals.length) return { ok: false, refusals };
       const queue = spec.pages.map(({ page, label }, i) => ({ test: newTest(i + 1), page, label }));
       const r: Run = {

@@ -7,6 +7,7 @@
 //          reports it, so the phone needs a reload only when the remote itself changed
 // Each test page reports `build` as it starts (ui/report.ts), and the runner fails a test whose page
 // is from another build than its round's (server/runner.ts).
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -19,20 +20,31 @@ export interface Stamp {
 
 // The playsvideo checkout next to this repo: the byte-range branch's sources (bundled into the Service
 // Worker) and the built player the baseline page (psvm) bundles. rolldown.config.ts reads them from here.
+// Both bundle mediabunny as the branch's node_modules resolves it (a sibling checkout, through a link).
 export const playsvideo = (repo: string) => ({
   src: join(repo, '../playsvideo/.variants/wt-br/src'),
   build: join(repo, '../playsvideo/.variants/armwin4'),
+  mediabunny: join(repo, '../playsvideo/.variants/wt-br/node_modules/mediabunny/dist'),
 });
 
 // Everything rolldown.config.ts reads to make www/, in this repo: the browser code, the pages and styles
 // served as they are, the config and the dependency versions. Tests and results/ are not page sources
-// (the server rewrites the results page's data itself after banking a round).
+// (the server rewrites the results page's data itself after banking a round). PATHSPECS is the same set
+// for git.
 const DIRS: [dir: string, keep: (file: string) => boolean][] = [
   ['ui', (f) => !f.endsWith('.test.ts')],
   ['spikes', (f) => !f.endsWith('.test.ts')],
   ['www', (f) => f.endsWith('.html') || f.endsWith('.css')],
 ];
 const FILES = ['rolldown.config.ts', 'package.json', 'pnpm-lock.yaml', 'tsconfig.json'];
+const PATHSPECS = [
+  'ui',
+  'spikes',
+  ':(glob)www/**/*.html',
+  ':(glob)www/**/*.css',
+  ...FILES,
+  ':(exclude,glob)**/*.test.ts',
+];
 
 const sha = (data: string | Buffer) => createHash('sha256').update(data).digest('hex');
 
@@ -64,14 +76,14 @@ const walk = (dir: string): string[] => {
 };
 
 // The page sources' hash: each file's path and content as it is on disk, committed or not, plus every
-// file in the playsvideo folders. A walk, not git: a few ms (git ls-files took 135 ms, and preflight
-// runs every second while a round measures).
+// file in the playsvideo folders (a missing folder adds nothing). A walk, not git: a few ms (git
+// ls-files took 135 ms, and preflight runs every second while a round measures).
 export function sourcesHash(repo: string): string {
   const psv = playsvideo(repo);
   const files = [
     ...DIRS.flatMap(([dir, keep]) => walk(join(repo, dir)).filter(keep)),
     ...FILES.map((f) => join(repo, f)),
-    ...[psv.src, psv.build].flatMap(walk),
+    ...[psv.src, psv.build, psv.mediabunny].flatMap(walk),
   ].map((p) => relative(repo, p));
   const lines = files.sort().flatMap((f) => {
     const h = fileHash(join(repo, f));
@@ -79,6 +91,11 @@ export function sourcesHash(repo: string): string {
   });
   return sha(lines.join('\n'));
 }
+
+// Whether this repo's page sources have changes no commit holds (untracked files included): a round's
+// results name its commit, so they must be in it. 100+ ms, so only at round.start.
+export const uncommittedSources = (repo: string): boolean =>
+  execFileSync('git', ['status', '--porcelain', '--', ...PATHSPECS], { cwd: repo, encoding: 'utf8' }).trim() !== '';
 
 // The shell's hash: its built scripts (with the placeholder its hash then replaces) and its page and styles.
 export const shellHash = (parts: (string | Buffer)[]) => sha(parts.map((p) => sha(p)).join('\n'));

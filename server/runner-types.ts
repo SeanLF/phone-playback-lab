@@ -38,6 +38,8 @@ export interface RunnerDeps {
   head: () => string;
   sources: () => string;
   built: () => Stamp | null;
+  // Whether the page sources have uncommitted changes (git), asked at round.start only.
+  uncommitted: () => boolean;
   // Writes the round's results; returns its summary per arm, and where it was banked (or why not).
   save: (round: Finished) => Promise<{ summary: Summary[]; bank: string }>;
   pageTimeoutMs: number;

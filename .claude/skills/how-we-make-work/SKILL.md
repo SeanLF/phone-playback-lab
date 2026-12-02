@@ -73,8 +73,9 @@ answers each one. Skip a step only when it clearly does not apply, and say so.
 
 - A round is **current best vs one challenger**, alternating, 6 runs each. Tune on the simulated bad
   link; confirm a winner once on Wi-Fi and cellular. Concurrency only on real links, never `--sim`.
-- Before a round: phone awake (Auto-Lock → Never, or one Start tap), pages built from HEAD, link clear,
-  no other round running.
+- Before a round: phone awake (Auto-Lock → Never, or one Start tap), page sources committed and built
+  (`mise run build`; docs-only commits need none), the phone's remote reloaded only if the remote
+  changed, link clear, no other round running.
 - After a round: the result and what it settles go into `PLAN.md` (later, the results bank).
 
 ## Lanes and conflict zones

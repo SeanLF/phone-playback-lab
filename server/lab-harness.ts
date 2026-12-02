@@ -42,6 +42,7 @@ export async function start(o: Partial<LabOptions> & { stamp?: Stamp | null } = 
     link,
     head: () => HEAD,
     sources: () => SRC,
+    uncommitted: () => false,
     hosts: async (_c, next) => next(),
     ...opts,
     www,

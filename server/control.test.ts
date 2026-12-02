@@ -53,6 +53,19 @@ describe('preflight', () => {
     expect(await refused(l)).toEqual(['build']);
   });
 
+  it('refuses at round.start when the page sources have uncommitted changes, asking git only then', async () => {
+    let asked = 0;
+    const l = await start({ uncommitted: () => ++asked > 0 });
+    await l.phone();
+    expect((await status(l)).refusals).toEqual([]);
+    expect(asked).toBe(0);
+    const [error] = await round(l, ['sws/index.html?fake=1000']);
+    expect(error).toMatchObject({
+      data: { refusals: [{ check: 'source', why: 'Page sources have uncommitted changes: commit them first.' }] },
+    });
+    expect(asked).toBe(1);
+  });
+
   it("refuses when the phone's remote is not the one in www/", async () => {
     const l = await start();
     await l.phone('awake', { shell: OLD_SHELL });

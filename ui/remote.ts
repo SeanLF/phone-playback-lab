@@ -2,8 +2,9 @@
 // test; tests load in iframes, one per slot (ui/slots.ts), stacked so every video is on screen. The
 // status pill shows the round's progress (from the lab's event stream) with a ring, or the running
 // test's title when no round is planned. It tells the Mac its state as events: the hash of its own
-// built files (remote) each time its control stream opens, and whether its screen stays on (screen) whenever that changes; the
-// Mac's preflight and round runner go by them (server/preflight.ts, server/runner.ts).
+// built files (remote) each time its control stream opens, and whether its screen stays on (screen)
+// whenever that changes; the Mac's preflight and round runner go by them (server/preflight.ts,
+// server/runner.ts).
 import { $ } from './dom.ts';
 import type { Stored } from './events.ts';
 import { pill } from './pill.ts';

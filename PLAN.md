@@ -44,9 +44,8 @@ What's ahead, in order:
    the bytes, the segment plan, the audio gap, exact ranges, the index read, resolution (diag8: 360p fails
    as often as 720p), and a pause/play or 50 ms seek as a workaround (diag7: never brings the picture
    back). Safari keeps decoding but presents no frame. Next: old file vs default film (diag9).
-2. **Build identity by content (#33, #30).** Ends the rebuild + reload + tap after every commit.
-3. **Noise floor (#1), then re-baseline on the CC file (#2).**
-4. Experiments, one challenger at a time: startup (#10), pause and resume (#11), rewind cache (#12),
+2. **Noise floor (#1), then re-baseline on the CC file (#2).**
+3. Experiments, one challenger at a time: startup (#10), pause and resume (#11), rewind cache (#12),
    parallel ranges on cellular (#13).
 
 iPhone rounds run one test at a time: Safari plays only one of several videos (round conc1, #5).

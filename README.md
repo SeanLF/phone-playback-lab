@@ -68,7 +68,8 @@ not endorse this project.
     is connected with its screen kept on, `www/` is built from the page sources in the tree now (a hash
     of their content in `www/build.json`, `server/build-stamp.ts`; a docs-only commit needs no rebuild),
     the phone's remote is the one in `www/` (a hash of its own built files; only a change to the remote
-    needs `phone.reload`), the link is clear and no round runs. Each test page reports its build first;
+    needs `phone.reload`), the page sources are committed (asked of git at `round.start` only), the link
+    is clear and no round runs. Each test page reports its build first;
     a test whose page is from another build than the round's fails as stale. If the phone's screen goes off or its
     remote disconnects mid-round, the running tests are recorded as interrupted and re-run at the end.
     However a round ends (or `round.abort`), the link is cleared and the phone idled.
