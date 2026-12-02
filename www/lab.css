@@ -1,16 +1,29 @@
 /* Shared style for lab test pages: follows the phone's light/dark setting, iOS-native basics. */
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#f2f2f7, #121214);
-  --fg: light-dark(#1d1d1f, #e8e8ed);
-  --muted: light-dark(#6b6b70, #9a9a9f);
-  --card: light-dark(#fafafc, #1f1f22);
-  --ok: light-dark(#1f8f4e, #30d158);
-  --bad: light-dark(#c62828, #ff453a);
-  --seg: light-dark(#e5e5ea, #2c2c2e);
+  --bg: #f2f2f7;
+  --fg: #1d1d1f;
+  --muted: #6b6b70;
+  --card: #fafafc;
+  --ok: #1f8f4e;
+  --bad: #c62828;
+  --seg: #e5e5ea;
   --on: var(--ok);
-  --sep: light-dark(rgb(60 60 67 / 0.18), rgb(84 84 88 / 0.6));
-  --accent: light-dark(#0a66d6, #0a84ff);
+  --sep: rgb(60 60 67 / 0.18);
+  --accent: #0a66d6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121214;
+    --fg: #e8e8ed;
+    --muted: #9a9a9f;
+    --card: #1f1f22;
+    --ok: #30d158;
+    --bad: #ff453a;
+    --seg: #2c2c2e;
+    --sep: rgb(84 84 88 / 0.6);
+    --accent: #0a84ff;
+  }
 }
 html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--bg); }
 body {
@@ -60,7 +73,7 @@ summary { color: var(--muted); font-size: 13px; padding: 6px 16px; cursor: point
 .log > li + li { margin-top: 3px; }
 
 /* Headline figures */
-.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 16px 0 0; }
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 16px 0; }
 .tiles > div { background: var(--card); border-radius: 12px; padding: 10px 12px; min-width: 0; }
 .tiles dt { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tiles dd { margin: 2px 0 0; font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
@@ -86,7 +99,7 @@ summary { color: var(--muted); font-size: 13px; padding: 6px 16px; cursor: point
 
 /* Waterfall bar under each step, on the scale of the slowest step */
 .results .bar { display: block; height: 4px; margin-top: 7px; border-radius: 2px; width: var(--w, 0%);
-  background: light-dark(#0a66d6, #0a84ff); transition: width 200ms ease-out; }
+  background: var(--accent); transition: width 200ms ease-out; }
 @media (prefers-reduced-motion: reduce) { .results .bar { transition: none; } .sk, .steps .live { animation: none; } }
 
 /* Player status over the video (ui/player-status.ts): iOS activity indicator on a dark material chip */

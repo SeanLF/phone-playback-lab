@@ -15,6 +15,29 @@ const bar = $('#bar');
 const msg = $('#msg');
 const ring = $('#ring');
 const frame = $<HTMLIFrameElement>('#f');
+const firstFrame = new Promise<void>((resolve) => {
+  function loaded() {
+    const doc = frame.contentDocument;
+    if (!doc || doc.URL === 'about:blank' || doc.readyState !== 'complete') return;
+    frame.removeEventListener('load', loaded);
+    resolve();
+  }
+  frame.addEventListener('load', loaded);
+  loaded();
+});
+
+function firstConnection(source: EventSource): Promise<void> {
+  return new Promise((resolve) => {
+    const settled = () => {
+      source.removeEventListener('open', settled);
+      source.removeEventListener('error', settled);
+      resolve();
+    };
+    source.addEventListener('open', settled);
+    source.addEventListener('error', settled);
+  });
+}
+
 // The frames on screen, by slot; slot 0 is always #f. Frames past a layout's size are removed, which
 // unloads their pages and stops their video.
 const frames: HTMLIFrameElement[] = [frame];
@@ -32,7 +55,7 @@ function layout(of: number): void {
 declare const LAB_BUILD: string;
 const id = new URLSearchParams(location.search).get('id') ?? (/iPhone/.test(navigator.userAgent) ? 'phone' : 'mac');
 const beacon = (line: string) => debug('remote', line);
-const status = (state: 'idle' | 'connected' | 'running' | 'done' | 'error', text: string) => {
+const status = (state: 'connected' | 'running' | 'done' | 'error', text: string) => {
   bar.dataset['state'] = state;
   msg.textContent = text;
 };
@@ -99,7 +122,7 @@ $('#arm button').addEventListener('click', () => {
   $('#arm').hidden = true;
   void wake();
 });
-void wake();
+const firstWake = wake();
 
 const sameOrigin = (path: string): string => {
   const t = new URL(path, location.href);
@@ -152,4 +175,9 @@ frame.addEventListener('load', () => {
   };
   show();
   setTimeout(show, 1500);
+});
+
+// Keep the skeleton up until the iframe has loaded and the initial wake and connection states are known.
+void Promise.all([firstFrame, firstWake, firstConnection(control), firstConnection(lab)]).then(() => {
+  document.body.removeAttribute('data-loading');
 });

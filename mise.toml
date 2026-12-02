@@ -44,6 +44,11 @@ description = "Build the browser scripts into www/ (rolldown)"
 depends = ["types"]
 run = "pnpm exec rolldown -c rolldown.config.ts"
 
+[tasks.appearance]
+description = "Check WebKit light/dark switches and the remote's reload in screenshots"
+depends = ["build"]
+run = ["pnpm exec playwright install webkit", "pnpm run check:appearance"]
+
 [tasks.tidy]
 description = "Prune stale worktree records; report duplicate dependency versions"
 run = ["git worktree prune", "pnpm dedupe --check"]
@@ -70,4 +75,4 @@ run = "node tools/plan-graph.ts"
 
 [tasks.ci]
 description = "Every check, then the build"
-depends = ["lint", "types", "unused", "imports", "length", "test", "secrets", "build"]
+depends = ["lint", "types", "unused", "imports", "length", "test", "secrets", "build", "appearance"]
