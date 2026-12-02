@@ -11,8 +11,11 @@
 <link rel="stylesheet" href="/lab.css">
 <title>Live run</title>
 <style>
-  /* One hue for the line and the dots; status colours only beside words that say what failed. */
-  :root { --line: light-dark(#257de0, #338ced); --ease-out: cubic-bezier(0.23, 1, 0.32, 1); }
+  :root {
+    --line: light-dark(#257de0, #338ced);
+    --line-width: 2px;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  }
   body { padding-top: calc(env(safe-area-inset-top, 0px) + 24px); }
   main { max-width: 1120px; margin: 0 auto; transition: opacity 200ms ease; }
   main.stale { opacity: 0.6; }
@@ -26,7 +29,7 @@
   code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; }
 
   /* Round progress: a hairline track that fills left to right (transform only). */
-  .head .bar { height: 4px; margin-top: 12px; border-radius: 2px; background: var(--seg); overflow: hidden; }
+  .head .bar { height: var(--line-width); margin-top: 12px; border-radius: 999px; background: var(--seg); overflow: hidden; }
   .head .bar i { display: block; height: 100%; background: var(--line); transform-origin: left; transition: transform 400ms var(--ease-out); }
   .head .bar.ended i { background: var(--ok); }
 
@@ -57,23 +60,22 @@
   .num.live { fill: var(--line); font-weight: 500; }
   .num.bad { fill: var(--bad); font-weight: 500; }
   .num.slow { fill: var(--muted); font-weight: 400; font-size: 12px; }
-  /* Each track is grey; its fill (ui/line-fill.ts) draws the reached share over it in the line's
-     blue, a dash along the path whose round cap is the soft leading edge. A fill stopped by a
-     failure turns the failure colour where it stopped. */
-  .link, .fill { fill: none; stroke-width: 2; }
+  /* The fill draws a dash over the grey track (ui/line-fill.ts). Use a softer colour during
+     measurement so the stroke stays opaque over the track in every visible state. */
+  .link, .fill { fill: none; stroke-width: var(--line-width); stroke-linecap: round; }
   .link { stroke: var(--sep); }
-  .fill { stroke: var(--line); stroke-linecap: round; opacity: 0; }
+  .fill { stroke: var(--line); opacity: 0; }
+  .fill.creep { stroke: color-mix(in srgb, var(--line) 65%, var(--card)); }
   .fill.stopped { stroke: var(--bad); }
   .hit { fill: transparent; }
   [data-id] { cursor: default; outline: none; }
   .station { cursor: pointer; }
   @media (hover: hover) and (pointer: fine) { [data-id]:hover .hit { fill: light-dark(rgb(0 0 0 / 0.035), rgb(255 255 255 / 0.05)); } }
   [data-id]:focus-visible .hit { fill: light-dark(rgb(0 0 0 / 0.05), rgb(255 255 255 / 0.07)); }
-  .dot { fill: var(--card); stroke: var(--line); stroke-width: 2; }
-  .active-ring { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+  .dot, .active-ring { fill: var(--card); stroke: var(--line); stroke-width: var(--line-width); }
   .station.waiting .dot, .stop.pending .dot { stroke: var(--sep); }
   .station.done .dot, .station.failed .dot, .station.running .dot, .stop.made .dot { fill: var(--line); }
-  .stop.failed .dot { stroke: var(--bad); }
+  .stop.failed .dot { fill: var(--bad); stroke: var(--bad); }
   .name { fill: var(--fg); font-weight: 600; font-size: 14px; }
   .station.waiting .name { fill: var(--muted); font-weight: 400; }
   .sub { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -111,7 +113,8 @@
   .sk-row { display: flex; gap: 10%; padding: 12px 16px; }
   .sk-row .sk:first-child { margin-right: auto; }
   .sk-metro { list-style: none; margin: 0; padding: 18px 16px 10px 13px; position: relative; }
-  .sk-metro::before { content: ""; position: absolute; left: 20px; top: 26px; bottom: 26px; width: 2px; background: var(--seg); }
+  .sk-metro::before { content: ""; position: absolute; left: 20px; top: 26px; bottom: 26px;
+    width: var(--line-width); translate: -50% 0; background: var(--seg); }
   .sk-metro li { display: flex; align-items: center; gap: 33px; height: 46px; position: relative; }
   .sk-metro b { width: 14px; height: 14px; border-radius: 50%; background: var(--seg); flex: none; }
 

@@ -11,8 +11,7 @@ import { type LiveStop, liveStop } from './standings.ts';
 const ROW = { head: 4, station: 46, stop: 30 };
 const LINE_X = 20;
 const TEXT_X = 66;
-// Dot radius, as drawn: a station's and a stop's (r + half the 2 px stroke).
-const DOT = { station: 8, stop: 5 } as const;
+const DOT = { station: 7, stop: 4 } as const;
 // Right edge of each column, from the card's right edge.
 const COL = { first: 186, jump: 96, failed: 16 } as const;
 type Col = keyof typeof COL;
@@ -57,7 +56,7 @@ function station(t: TestState, index: number, y: number, live: LiveStop | null, 
       aria-label=${`${name}. ${t.status}.${first ? ` First picture ${first}.` : ''} Typical jump ${fmtMs(s.typicalJump)}, ${s.failed} failed.`}>
     <rect class="hit" x="0" y=${y - ROW.station / 2} width="100%" height=${ROW.station}></rect>
     ${t.status === 'running' ? svg`<circle class="active-ring" cx=${LINE_X} cy=${y} r="11"></circle>` : ''}
-    <circle class="dot" cx=${LINE_X} cy=${y} r="7"></circle>
+    <circle class="dot" cx=${LINE_X} cy=${y} r=${DOT.station}></circle>
     <text class="name" x=${TEXT_X} y=${nameY}>${name}</text>
     ${sub ? svg`<text class="sub" x=${TEXT_X} y=${y + 13}>${sub}</text>` : ''}
     ${cell('first', nameY, first)}
@@ -80,8 +79,8 @@ function stopRow(t: TestState, s: Stop, i: number, y: number, live: LiveStop | n
   return svg`<g class="stop ${state}" data-id=${`${t.test}#${i}`} tabindex="0" role="listitem"
       aria-label=${`${stopName(s, i)}: ${value || 'waiting'}`}>
     <rect class="hit" x="0" y=${y - ROW.stop / 2} width="100%" height=${ROW.stop}></rect>
-    ${now?.phase === 'measuring' ? svg`<circle class="pulse" cx=${LINE_X} cy=${y} r="4"></circle>` : ''}
-    <circle class="dot" cx=${LINE_X} cy=${y} r="4"></circle>
+    ${now?.phase === 'measuring' ? svg`<circle class="pulse" cx=${LINE_X} cy=${y} r=${DOT.stop}></circle>` : ''}
+    <circle class="dot" cx=${LINE_X} cy=${y} r=${DOT.stop}></circle>
     <text class="stop-name" x=${TEXT_X} y=${y + 4}>${stopName(s, i)}</text>
     ${cell(col, y + 4, value, `stop-val ${{ failed: 'bad', next: 'live' }[state] ?? ''}`)}
   </g>`;
@@ -89,8 +88,9 @@ function stopRow(t: TestState, s: Stop, i: number, y: number, live: LiveStop | n
 
 // A track segment, and how far its fill should be (ui/line-fill.ts animates it; see ui/fill.ts):
 // on: reached; off: not yet; hold: waiting at the platform before a jump; creep: the stop it leads
-// to is being measured since `since` (epoch ms); stopped: the test failed on its way there. `at`:
-// when it was reached (epoch ms), so a replayed history fills at once instead of animating.
+// to is being measured since `since` (epoch ms); stopped: a reported failure or the first missing
+// step in a failed test. `at` is when the step was reached (epoch ms), so a replayed history
+// fills at once instead of animating.
 type FillState = 'on' | 'off' | 'hold' | 'creep' | 'stopped';
 interface Link {
   d: string;
@@ -100,7 +100,7 @@ interface Link {
   at?: number | undefined;
   // A whole segment from rest (a test starting) settles slower than a jump arriving.
   depart?: boolean;
-  // The dots it runs between, so its fill measures only the visible track.
+  // Radii of the dots it runs between, before their stroke is added in ui/line-fill.ts.
   ends: readonly [number, number];
 }
 
@@ -114,7 +114,7 @@ function stopFill(
   now: number,
 ): Omit<Link, 'd' | 'id' | 'ends'> {
   const s = all[i];
-  if (s?.made) return { state: 'on', at: stamp(s.at) };
+  if (s?.made) return s.failed ? { state: 'stopped' } : { state: 'on', at: stamp(s.at) };
   if (live?.index === i)
     return live.phase === 'measuring' ? { state: 'creep', since: Math.round(now - live.elapsedMs) } : { state: 'hold' };
   if (t.status === 'failed' && all.findIndex((s) => !s.made) === i) return { state: 'stopped' };

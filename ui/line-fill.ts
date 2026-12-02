@@ -9,11 +9,7 @@ import { ARRIVE_S, creep, creepSpeed, DEPART_S, settle, settled } from './fill.t
 type Motion =
   | { kind: 'rest'; p: number }
   | { kind: 'creep'; since: number }
-  | { kind: 'settle'; from: number; speed: number; at: number; response: number; dim: number };
-
-// A fill in transit is the line's blue at half strength, so a creep near its 85% still reads as
-// not there; it comes to full strength as it settles into the station.
-const TRANSIT = 0.5;
+  | { kind: 'settle'; from: number; speed: number; at: number; response: number };
 
 const motions = new Map<string, Motion>();
 // Each shown fill with its track's length and the dots at either end (px).
@@ -38,8 +34,7 @@ function arrive(m: Motion | undefined, el: SVGPathElement, now: number): Motion 
   if (!m || still.matches || !(now - reached < FRESH_MS)) return { kind: 'rest', p: 1 };
   if (m.kind === 'settle' || (m.kind === 'rest' && m.p === 1)) return m;
   const response = el.dataset['depart'] ? DEPART_S : ARRIVE_S;
-  const dim = m.kind === 'creep' ? TRANSIT : 1;
-  return { kind: 'settle', from: at(m, now), speed: speed(m, now), at: now, response, dim };
+  return { kind: 'settle', from: at(m, now), speed: speed(m, now), at: now, response };
 }
 
 // What a segment does next, given what it is doing and what the page now says it should be.
@@ -51,16 +46,9 @@ function next(m: Motion | undefined, el: SVGPathElement, now: number): Motion {
     if (still.matches) return { kind: 'rest', p: 0 };
     return m?.kind === 'creep' && m.since === since ? m : { kind: 'creep', since };
   }
-  // Failed on the way: stop where it is (nothing to stop if this page never saw it move).
-  if (state === 'stopped') return m ? { kind: 'rest', p: at(m, now) } : { kind: 'rest', p: 0 };
+  // A failure is a finished measurement, including when the page opens after it happened.
+  if (state === 'stopped') return { kind: 'rest', p: 1 };
   return { kind: 'rest', p: 0 };
-}
-
-function strength(m: Motion, p: number): number {
-  if (p <= 0.002) return 0;
-  if (m.kind === 'creep') return TRANSIT;
-  if (m.kind === 'settle') return m.dim + (1 - m.dim) * Math.min(1, (p - m.from) / Math.max(1e-6, 1 - m.from));
-  return 1;
 }
 
 function paint(now: number): boolean {
@@ -76,8 +64,8 @@ function paint(now: number): boolean {
     // The dash is the filled share of the track between the dots (a creep's 85% stops short of the
     // next dot's edge, not its centre); its round cap is the soft edge.
     const dash = p >= 1 ? length : from + p * Math.max(0, length - from - to);
-    el.style.strokeDasharray = `${dash} ${length + 2}`;
-    el.style.opacity = String(strength(m, p));
+    el.style.strokeDasharray = `${dash} ${length}`;
+    el.style.opacity = p > 0.002 ? '1' : '0';
   }
   return moving;
 }
@@ -91,9 +79,11 @@ function loop(): void {
 export function sync(root: ParentNode): void {
   const now = performance.timeOrigin + performance.now();
   const els = [...root.querySelectorAll<SVGPathElement>('path.fill[data-link]')];
+  const first = els[0];
+  const halfStroke = first ? Number.parseFloat(getComputedStyle(first).strokeWidth) / 2 : 0;
   shown = els.map((el) => {
     const [from = 0, to = 0] = (el.dataset['ends'] ?? '').split(' ').map(Number);
-    return { el, length: el.getTotalLength(), from, to };
+    return { el, length: el.getTotalLength(), from: from + halfStroke, to: to + halfStroke };
   });
   for (const el of els) {
     const id = el.dataset['link'] ?? '';
