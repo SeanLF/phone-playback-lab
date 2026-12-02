@@ -1,0 +1,28 @@
+{
+  "round": "diag12",
+  "label": "Wi-Fi, 1553 s first vs default order",
+  "started": "2026-12-02T23:02:27.518Z",
+  "link": "wifi",
+  "sim": null,
+  "variants": [
+    {
+      "page": "sws/index.html?seg=2&seeks=1553,777,444,1997,1220",
+      "arm": "sws2",
+      "label": "Safari"
+    },
+    {
+      "page": "sws/index.html?seg=2",
+      "arm": "sws2",
+      "label": "Safari"
+    }
+  ],
+  "commit": "5a2693dc9aefb134be257324562f6733becf2521",
+  "device": "iPhone",
+  "media": [
+    {
+      "file": "media/long-h264-eac3.mkv",
+      "sha256": "f148d469083c25cabd514163d6c7aabd6413a6e1021bb5fa0c4d23ee74e6b965",
+      "matchesManifest": false
+    }
+  ]
+}

@@ -37,11 +37,11 @@ export type Banked = { ok: true; id: string } | { ok: false; why: string };
 export const PRIVATE_FILE_UNTIL = '2026-12-02T21:00:00.000Z';
 
 // What must never reach the public repo: a Tailscale or other host name, a home path, a user agent.
-// A private or Tailscale address (10/8, 172.16/12, 192.168/16, 100.64/10) or a .local name is a host too.
+// A whole private or Tailscale address, all four parts (10/8, 172.16/12, 192.168/16, 100.64/10) or a .local name is a host too.
 const PRIVATE = [
   /[\w-]+\.ts\.net/i,
   /[\w-]+\.local\b/i,
-  /\b(10|192\.168|172\.(1[6-9]|2\d|3[01])|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7]))(\.\d{1,3}){1,3}\b/,
+  /\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3})\b/,
   /\/Users\/|\/home\/|\/private\/tmp\//,
   /Mozilla\/|AppleWebKit\//,
 ];

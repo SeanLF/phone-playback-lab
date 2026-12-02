@@ -86,14 +86,49 @@ const frameWithin = (v: HTMLVideoElement, ms: number) =>
     });
   });
 
-// After a jump with no picture: pause and play, then a small seek, logging whether frames come back.
+// After a jump with no picture, try in turn to bring the picture back, logging which step did (#29). The phone's
+// log (diag11) shows Safari's media process still decoding and displaying frames into its queue, so the break is
+// after it, where WebKit hosts the video's layer in the page: the first steps make WebKit host it again.
+const NUDGES: [string, (v: HTMLVideoElement) => void | Promise<void>][] = [
+  [
+    'hiding and showing the video',
+    (v) => {
+      v.style.display = 'none';
+      void v.offsetWidth; // force layout with the video gone
+      v.style.display = '';
+    },
+  ],
+  [
+    'taking the video out of the page and back',
+    async (v) => {
+      const at = v.nextSibling;
+      const parent = v.parentNode;
+      v.remove();
+      parent?.insertBefore(v, at);
+      await v.play().catch(() => {});
+    },
+  ],
+  [
+    'pause and play',
+    async (v) => {
+      v.pause();
+      await v.play().catch(() => {});
+    },
+  ],
+  [
+    'a 50 ms seek',
+    (v) => {
+      v.currentTime += 0.05;
+    },
+  ],
+];
+
 async function nudge(v: HTMLVideoElement, i: number, log?: (line: string) => void) {
-  v.pause();
-  await v.play().catch(() => {});
-  if (await frameWithin(v, 1500)) return log?.(`nudge jump ${i + 1}: picture back after pause/play`);
-  v.currentTime += 0.05;
-  if (await frameWithin(v, 3000)) return log?.(`nudge jump ${i + 1}: picture back after a 50 ms seek`);
-  log?.(`nudge jump ${i + 1}: no picture after pause/play or a 50 ms seek`);
+  for (const [name, step] of NUDGES) {
+    await step(v);
+    if (await frameWithin(v, 2000)) return log?.(`nudge jump ${i + 1}: picture back after ${name}`);
+  }
+  log?.(`nudge jump ${i + 1}: no picture after any nudge`);
 }
 
 export async function measure(
@@ -125,6 +160,9 @@ export async function measure(
     );
     // After a jump with no picture (#29): is the clock moving? A paused or stuck player differs from one
     // that plays without presenting.
+    // Read before the probe below, which lets the player run another second.
+    const landed = v.currentTime;
+    const dropped = q.droppedVideoFrames;
     let still = '';
     if (pictureAt === null) {
       const ct0 = v.currentTime;
@@ -140,11 +178,11 @@ export async function measure(
       to: target,
       ms: timing(`jump ${i + 1}`, ts, pictureAt),
       advanceMs: movedAt === null ? null : Math.round(movedAt - ts),
-      landed: v.currentTime,
+      landed,
       stalled: movedAt === null,
       clock,
       wasPaused,
-      dropped: v.getVideoPlaybackQuality().droppedVideoFrames,
+      dropped,
     });
     if (tryNudge && pictureAt === null) await nudge(v, i, log);
   }
