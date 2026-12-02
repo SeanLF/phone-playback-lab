@@ -7,8 +7,8 @@
 // --link says which real link the phone is on, for the results bank (results/, server/bank.ts).
 // --concurrency N (1 to 3, default 1) runs up to N tests at once, each in its own slot of the phone's
 // remote, starts at least --stagger ms apart (default 8000). Not with --sim.
-// The server refuses the round unless the phone is awake, the pages are built from HEAD, the link is
-// clear and no round is running, and says which check failed. The round runs in the server: Ctrl-C
+// The server refuses the round unless the phone is awake, the pages are built from the tree's page
+// sources, the phone's remote is the built one, the link is clear and no round is running, and says which check failed. The round runs in the server: Ctrl-C
 // aborts it (link cleared, phone idled); so does `node tools/ctl.ts round.abort` from anywhere.
 // LAB_PORT points it at another server instance.
 

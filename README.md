@@ -65,12 +65,15 @@ not endorse this project.
     `round.start/status/abort`. `tools/ctl.ts` calls any of them from the shell
     (`node tools/ctl.ts round.status`). Shell only: browser requests are refused.
   - `server/runner.ts`: runs a round inside the server. `server/preflight.ts` refuses one unless the phone
-    is connected with its screen kept on, `www/` is built from HEAD (`www/build.json`), the phone's
-    remote is from that build, the link is clear and no round runs. If the phone's screen goes off or its
+    is connected with its screen kept on, `www/` is built from the page sources in the tree now (a hash
+    of their content in `www/build.json`, `server/build-stamp.ts`; a docs-only commit needs no rebuild),
+    the phone's remote is the one in `www/` (a hash of its own built files; only a change to the remote
+    needs `phone.reload`), the link is clear and no round runs. Each test page reports its build first;
+    a test whose page is from another build than the round's fails as stale. If the phone's screen goes off or its
     remote disconnects mid-round, the running tests are recorded as interrupted and re-run at the end.
     However a round ends (or `round.abort`), the link is cleared and the phone idled.
 - `www/remote.html`: open once on the phone and tap Start (keeps the screen on); tests load inside it.
-  Its pill shows the round's progress. It reports its build and whether its screen stays on as events.
+  Its pill shows the round's progress. It reports its own hash and whether its screen stays on as events.
 - `www/idle.html`: what the phone shows between rounds: the lab's red panda, posed by the round's state
   (`ui/idle.ts`, `ui/mood.ts`). `mise run mascot` (`tools/mascot-webp.ts`) makes its WebPs in
   `www/brand/redpanda/` from the PNGs in `~/Developer/phone-playback-lab-brand-archive/redpanda-lab`.

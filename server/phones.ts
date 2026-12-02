@@ -1,7 +1,7 @@
 // The phones' remotes (www/remote.html, ui/remote.ts). Each holds a control stream (GET /events here,
 // Server-Sent Events) that the Mac sends pages down, as { go } messages (ui/slots.ts). What each phone
 // last told us is its state: connected (from its streams, recorded as connection events), its screen
-// and the build of its remote (screen and page events it posts to /events).
+// and the hash of its remote's own built files (screen and remote events it posts to /events).
 import { Hono } from 'hono';
 import { type SSEStreamingApi, streamSSE } from 'hono/streaming';
 import type { LabEvent, Stored } from '../ui/events.ts';
@@ -18,7 +18,7 @@ export interface PhoneState {
   since: string | null;
   // As last reported; null until it reports.
   screen: Screen | null;
-  build: string | null;
+  shell: string | null;
 }
 
 interface Client {
@@ -35,7 +35,7 @@ export interface Phones {
   list: () => PhoneState[];
   // Sends to every stream of phone `to` ('all': every phone); resolves to how many streams got it.
   send: (to: string, msg: Message) => Promise<number>;
-  // Feeds the phones' own events (screen, page) into their state.
+  // Feeds the phones' own events (screen, remote) into their state.
   observe: (e: Stored) => void;
 }
 
@@ -45,7 +45,7 @@ export function phones(record: (e: LabEvent) => void): Phones {
   const state = (id: string): PhoneState => {
     let s = states.get(id);
     if (!s) {
-      s = { id, ua: '?', connected: false, since: null, screen: null, build: null };
+      s = { id, ua: '?', connected: false, since: null, screen: null, shell: null };
       states.set(id, s);
     }
     return s;
@@ -67,8 +67,8 @@ export function phones(record: (e: LabEvent) => void): Phones {
       stream.onAbort(() => {
         clients.delete(client);
         if ([...clients].some((k) => k.id === id)) return;
-        // With no stream left, what it said about its screen and build no longer holds.
-        Object.assign(s, { connected: false, since: null, screen: null, build: null });
+        // With no stream left, what it said about its screen and shell no longer holds.
+        Object.assign(s, { connected: false, since: null, screen: null, shell: null });
         record({ type: 'connection', phone: id, state: 'closed' });
       });
       while (!stream.aborted) {
@@ -98,10 +98,10 @@ export function phones(record: (e: LabEvent) => void): Phones {
     // Only a connected phone's word counts: a beacon that lands after its stream closed (the 'hidden'
     // sent as the screen locks) must not stand for it once it reconnects.
     observe(e) {
-      const s = e.type === 'screen' || e.type === 'page' ? states.get(e.phone) : undefined;
+      const s = e.type === 'screen' || e.type === 'remote' ? states.get(e.phone) : undefined;
       if (!s?.connected) return;
       if (e.type === 'screen') s.screen = e.state;
-      if (e.type === 'page') s.build = e.build;
+      if (e.type === 'remote') s.shell = e.shell;
     },
   };
 }

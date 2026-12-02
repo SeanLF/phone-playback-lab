@@ -1,6 +1,7 @@
 // Whether a round may start: every check that fails, each with what to do about it. A round started
-// with the phone asleep, pages from an old commit, the bad link still on or another round running
+// with the phone asleep, pages built from other sources than the tree's, the bad link still on or another round running
 // wastes the round or poisons its numbers. Pure: the caller gathers the facts.
+import type { Stamp } from './build-stamp.ts';
 import type { Link } from './files.ts';
 import type { PhoneState } from './phones.ts';
 
@@ -15,15 +16,16 @@ export interface Facts {
   // The phone the round would run on, by id, and its state (undefined: never connected).
   to: string;
   phone: PhoneState | undefined;
-  // The commit checked out, and the build stamp of the pages in www/ (null: none).
-  head: string;
-  built: string | null;
+  // The page sources' hash now (server/build-stamp.ts), and the build stamp of the pages in www/ (null:
+  // none). Only the page sources count: a commit that leaves them alone needs no rebuild.
+  sources: string;
+  built: Stamp | null;
   link: Link;
   // The round running now, by name.
   running: string | null;
 }
 
-const short = (build: string) => build.replace(/^([0-9a-f]{9})[0-9a-f]*/, '$1');
+const short = (hash: string) => hash.slice(0, 9);
 
 const SCREEN = {
   hidden: "The phone's screen is off, or the remote is not in front.",
@@ -37,14 +39,14 @@ const CHECKS: Record<Check, (f: Facts, p: PhoneState | undefined) => string | nu
   awake: (_, p) => (!p || p.screen === 'awake' ? null : SCREEN[p.screen ?? 'unknown']),
   build: (f) => {
     if (f.built === null) return 'The pages in www/ have no build stamp: run `mise run build`.';
-    if (f.built === f.head) return null;
-    const commit = f.built.endsWith('+dirty') ? 'commit the page sources, then ' : '';
-    return `The pages in www/ are built from ${short(f.built)}, HEAD is ${short(f.head)}: ${commit}run \`mise run build\`.`;
+    if (f.built.build === f.sources) return null;
+    return `The pages in www/ are built from other page sources (${short(f.built.build)}) than the tree has now (${short(f.sources)}): run \`mise run build\`.`;
   },
+  // Only the remote's own files: a test page loads fresh for each test, and reports its build itself.
   page: (f, p) =>
-    !p || f.built === null || p.build === f.built
+    !p || f.built === null || p.shell === f.built.shell
       ? null
-      : `The phone's remote is from ${p.build ? short(p.build) : 'an unknown build'}, www/ is ${short(f.built)}: reload it (phone.reload).`,
+      : `The phone's remote (${p.shell ? short(p.shell) : 'unknown'}) is not the one in www/ (${short(f.built.shell)}): reload it (phone.reload).`,
   link: (f) => {
     const on = (Object.entries(f.link) as [keyof Link, number][]).filter(([, n]) => n !== 0);
     return on.length

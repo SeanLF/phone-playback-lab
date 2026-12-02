@@ -10,8 +10,9 @@ const Ms = v.pipe(v.number(), v.finite());
 // Which clock timed a frame: the compositor's presentation time, or the frame callback's own time.
 const Clock = v.picklist(['presented', 'callback']);
 
-// A build of the pages: the commit rolldown.config.ts built them from, '+dirty' with uncommitted page sources.
-const Build = v.pipe(v.string(), v.regex(/^[0-9a-f]{40}(\+dirty)?$/));
+// A build, by content (server/build-stamp.ts): the SHA-256 of the page sources a page was built from, or of
+// the remote's own built files.
+const Hash = v.pipe(v.string(), v.regex(/^[0-9a-f]{64}$/));
 
 const PlannedTest = v.object({ test: Id, page: v.pipe(v.string(), v.maxLength(500)), label: Text });
 
@@ -62,8 +63,11 @@ export const LabEvent = v.variant('type', [
   // lock; unguarded: visible without one, so Auto-Lock may turn the screen off; hidden: locked, or
   // another app in front.
   v.object({ type: v.literal('screen'), phone: Id, state: v.picklist(['awake', 'unguarded', 'hidden']) }),
-  // The phone's remote, each time its control stream opens: the build its own script came from.
-  v.object({ type: v.literal('page'), phone: Id, build: Build }),
+  // The phone's remote, each time its control stream opens: the hash of its own built files.
+  v.object({ type: v.literal('remote'), phone: Id, shell: Hash }),
+  // A test page, before anything else it sends: the build of the page sources it came from. The runner
+  // fails a test whose page is from another build than its round's, or that never says.
+  v.object({ type: v.literal('test-build'), test: Id, build: Hash }),
   // The server (server/phones.ts): a phone's control stream opened, or its last one closed.
   v.object({ type: v.literal('connection'), phone: Id, state: v.picklist(['open', 'closed']) }),
   // The page finished every jump.

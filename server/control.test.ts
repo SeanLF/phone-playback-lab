@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { safe } from '@orpc/client';
 import { afterEach, describe, expect, it } from 'vitest';
-import { HEAD, type Lab, OLD, round, start, status, stopAll, until } from './lab-harness.ts';
+import { type Lab, OLD_SHELL, OLD_SRC, round, SHELL, start, status, stopAll, until } from './lab-harness.ts';
 
 afterEach(stopAll);
 
@@ -35,21 +35,27 @@ describe('preflight', () => {
 
   it("refuses when the phone's screen is off or may lock", async () => {
     const l = await start();
-    const f = await l.phone(HEAD, 'unguarded');
+    const f = await l.phone('unguarded');
     expect(await refused(l)).toEqual(['awake']);
     await f.screen('hidden');
     expect(await refused(l)).toEqual(['awake']);
   });
 
-  it('refuses when the pages in www/ are not built from HEAD', async () => {
-    const l = await start({ built: () => OLD });
-    await l.phone(OLD);
+  it("refuses when the pages in www/ are not built from the tree's page sources", async () => {
+    const l = await start({ stamp: { build: OLD_SRC, shell: SHELL } });
+    await l.phone();
     expect(await refused(l)).toEqual(['build']);
   });
 
-  it("refuses when the phone's remote is from an older build than www/", async () => {
+  it('refuses when www/ has no build stamp', async () => {
+    const l = await start({ stamp: null });
+    await l.phone('awake', { shell: SHELL });
+    expect(await refused(l)).toEqual(['build']);
+  });
+
+  it("refuses when the phone's remote is not the one in www/", async () => {
     const l = await start();
-    await l.phone(OLD);
+    await l.phone('awake', { shell: OLD_SHELL });
     expect(await refused(l)).toEqual(['page']);
   });
 
@@ -242,7 +248,7 @@ describe('link and phone', () => {
       (n) => n === 2,
     );
     expect(f.messages).toEqual([{ go: 'idle.html', slot: 1, of: 2 }, { go: 'reload-remote' }]);
-    expect(await l.ctl.phone.status()).toMatchObject([{ id: 'phone', connected: true, screen: 'awake', build: HEAD }]);
+    expect(await l.ctl.phone.status()).toMatchObject([{ id: 'phone', connected: true, screen: 'awake', shell: SHELL }]);
   });
 
   it('refuses any request a browser makes to the router', async () => {

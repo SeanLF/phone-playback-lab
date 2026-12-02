@@ -1,10 +1,11 @@
 // A stand-in for the phone's remote page, to check the runner and the control plane without the phone:
-// holds /ctl/events as www/remote.html does, tells the server its build and screen as the remote does,
-// and "loads" each test by posting its events.
-//   LAB_PORT=47399 node tools/fake-remote.ts [--id phone] [--build COMMIT]
-// --build defaults to the server's www/build.json, as if the remote had just loaded. A page's fake=
+// holds /ctl/events as www/remote.html does, tells the server its shell and screen as the remote does,
+// and "loads" each test by posting its events, starting with the page's build, as ui/report.ts does.
+//   LAB_PORT=47399 node tools/fake-remote.ts [--id phone] [--shell HASH]
+// The shell defaults to the server's www/build.json, as if the remote had just loaded, and so does each
+// test page's build (pages: HASH stands for a stale page). A page's fake=
 // query says what the test does: fake=12000 makes a startup and five jumps over 12 s then test-done;
-// fake=fail sends test-failed after 3 s; fake=hang sends nothing (the runner times it out). Loading a
+// fake=fail sends test-failed after 3 s; fake=hang sends nothing past its build (the runner times it out). Loading a
 // page into a slot unloads what was there, as an iframe does: its pending events are dropped. Prints
 // every control message, and flags a test loaded over one still running. Tests use fakeRemote().
 import { parseArgs } from 'node:util';
@@ -17,7 +18,10 @@ const JUMPS = [600, 1200, 300, 1500, 900];
 
 export interface FakeRemoteOptions {
   id?: string;
-  build: string;
+  // The remote's shell hash, and the build the test pages report (default: www/build.json's, read at each
+  // load, as a fresh page would be).
+  shell?: string;
+  pages?: string;
   screen?: Screen;
   log?: (line: string) => void;
 }
@@ -35,17 +39,23 @@ export interface FakeRemote {
 export async function fakeRemote(server: string, o: FakeRemoteOptions): Promise<FakeRemote> {
   const id = o.id ?? 'phone';
   const log = o.log ?? (() => {});
+  const built = async () => (await (await fetch(`${server}/build.json`)).json()) as { build: string; shell: string };
   const emit = (event: LabEvent) =>
     fetch(`${server}/events`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(event),
-    }).then(async (r) => {
-      if (!r.ok) log(`event refused: ${r.status} ${await r.text()}`);
-    });
+    }).then(
+      async (r) => {
+        if (!r.ok) log(`event refused: ${r.status} ${await r.text()}`);
+      },
+      // The server stopped (a test ended): like a beacon, the event is lost.
+      (e: unknown) => log(`event lost: ${e instanceof Error ? e.message : String(e)}`),
+    );
 
   // What each slot shows: its test (null for any other page) and the timers that will send its events.
   interface Shown {
+    slot: number;
     test: string | null;
     timers: NodeJS.Timeout[];
     over: boolean;
@@ -56,8 +66,13 @@ export async function fakeRemote(server: string, o: FakeRemoteOptions): Promise<
     shown.delete(slot);
   };
 
-  // Schedules a test's events as its page would send them.
-  function play(test: string, fake: string, state: Shown): void {
+  // Sends a test's events as its page would: its build first, then the rest on their timers.
+  async function play(test: string, fake: string, state: Shown): Promise<void> {
+    const build = o.pages ?? (await built().catch(() => null))?.build;
+    // Unloaded meanwhile: an unloaded page sends nothing.
+    if (shown.get(state.slot) !== state) return;
+    if (build) await emit({ type: 'test-build', test, build });
+    if (shown.get(state.slot) !== state) return;
     const later = (ms: number, event: LabEvent) =>
       state.timers.push(
         setTimeout(() => {
@@ -89,7 +104,10 @@ export async function fakeRemote(server: string, o: FakeRemoteOptions): Promise<
     messages.push(msg);
     log(`go ${JSON.stringify(msg)}`);
     if (msg.go === 'reload-remote') {
-      void emit({ type: 'page', phone: id, build: o.build });
+      void built().then(
+        ({ shell }) => emit({ type: 'remote', phone: id, shell }),
+        () => log('reload: no build.json'),
+      );
       return;
     }
     const at = placement(msg);
@@ -107,16 +125,16 @@ export async function fakeRemote(server: string, o: FakeRemoteOptions): Promise<
   // Loads a page into a slot, unloading what was there and any slot past the layout.
   function show(at: { slot: number; of: number }, test: string | null, fake: string): void {
     for (const slot of [...shown.keys()]) if (slot === at.slot || slot >= at.of) unload(slot);
-    const state: Shown = { test, timers: [], over: false };
+    const state: Shown = { slot: at.slot, test, timers: [], over: false };
     shown.set(at.slot, state);
-    if (test) play(test, fake, state);
+    if (test) void play(test, fake, state);
   }
 
   const stop = new AbortController();
   const res = await fetch(`${server}/ctl/events?page=remote&id=${id}`, { signal: stop.signal });
   if (!res.ok || !res.body) throw new Error(`no control stream: ${res.status}`);
   log('connected');
-  await emit({ type: 'page', phone: id, build: o.build });
+  await emit({ type: 'remote', phone: id, shell: o.shell ?? (await built()).shell });
   await emit({ type: 'screen', phone: id, state: o.screen ?? 'awake' });
   const body = res.body;
   void (async () => {
@@ -146,12 +164,11 @@ export async function fakeRemote(server: string, o: FakeRemoteOptions): Promise<
 
 if (import.meta.main) {
   const server = `http://127.0.0.1:${process.env['LAB_PORT'] || 47099}`;
-  const { values } = parseArgs({ options: { id: { type: 'string', default: 'phone' }, build: { type: 'string' } } });
-  const build = values.build ?? ((await (await fetch(`${server}/build.json`)).json()) as { build: string }).build;
+  const { values } = parseArgs({ options: { id: { type: 'string', default: 'phone' }, shell: { type: 'string' } } });
   const t0 = Date.now();
   await fakeRemote(server, {
     id: values.id,
-    build,
+    ...(values.shell ? { shell: values.shell } : {}),
     log: (line) => console.log(`+${((Date.now() - t0) / 1000).toFixed(1).padStart(6)} s  ${line}`),
   });
 }

@@ -1,0 +1,120 @@
+// What the pages in www/ are built from, by content rather than by commit, so a commit that leaves the
+// pages' sources alone (docs, server code, results) needs no rebuild, and an uncommitted edit to them is
+// still seen. rolldown.config.ts stamps www/build.json with two hashes; the server's preflight compares
+// them (server/preflight.ts):
+//   build  the page sources (sourcesHash below), computed again from the tree at each preflight
+//   shell  the phone's remote's own built files (www/remote.js, remote.html, lab.css); the remote
+//          reports it, so the phone needs a reload only when the remote itself changed
+// Each test page reports `build` as it starts (ui/report.ts), and the runner fails a test whose page
+// is from another build than its round's (server/runner.ts).
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import type { LabEvent } from '../ui/events.ts';
+
+export interface Stamp {
+  build: string;
+  shell: string;
+}
+
+// The playsvideo checkout next to this repo: the byte-range branch's sources (bundled into the Service
+// Worker) and the built player the baseline page (psvm) bundles. rolldown.config.ts reads them from here.
+export const playsvideo = (repo: string) => ({
+  src: join(repo, '../playsvideo/.variants/wt-br/src'),
+  build: join(repo, '../playsvideo/.variants/armwin4'),
+});
+
+// Everything rolldown.config.ts reads to make www/, in this repo: the browser code, the pages and styles
+// served as they are, the config and the dependency versions. Tests and results/ are not page sources
+// (the server rewrites the results page's data itself after banking a round).
+const DIRS: [dir: string, keep: (file: string) => boolean][] = [
+  ['ui', (f) => !f.endsWith('.test.ts')],
+  ['spikes', (f) => !f.endsWith('.test.ts')],
+  ['www', (f) => f.endsWith('.html') || f.endsWith('.css')],
+];
+const FILES = ['rolldown.config.ts', 'package.json', 'pnpm-lock.yaml', 'tsconfig.json'];
+
+const sha = (data: string | Buffer) => createHash('sha256').update(data).digest('hex');
+
+// File hashes by path, reused while a file's size and mtime stay the same: preflight runs at every
+// round.status.
+const seen = new Map<string, { size: number; mtimeMs: number; hash: string }>();
+function fileHash(path: string): string | null {
+  let st: ReturnType<typeof statSync>;
+  try {
+    st = statSync(path);
+  } catch {
+    return null; // tracked but deleted: it drops out of the list, which changes the hash
+  }
+  const hit = seen.get(path);
+  if (hit && hit.size === st.size && hit.mtimeMs === st.mtimeMs) return hit.hash;
+  const hash = sha(readFileSync(path));
+  seen.set(path, { size: st.size, mtimeMs: st.mtimeMs, hash });
+  return hash;
+}
+
+const walk = (dir: string): string[] => {
+  try {
+    return readdirSync(dir, { recursive: true, withFileTypes: true })
+      .filter((d) => d.isFile())
+      .map((d) => join(d.parentPath, d.name));
+  } catch {
+    return []; // no such folder (no playsvideo checkout: the build fails anyway)
+  }
+};
+
+// The page sources' hash: each file's path and content as it is on disk, committed or not, plus every
+// file in the playsvideo folders. A walk, not git: a few ms (git ls-files took 135 ms, and preflight
+// runs every second while a round measures).
+export function sourcesHash(repo: string): string {
+  const psv = playsvideo(repo);
+  const files = [
+    ...DIRS.flatMap(([dir, keep]) => walk(join(repo, dir)).filter(keep)),
+    ...FILES.map((f) => join(repo, f)),
+    ...[psv.src, psv.build].flatMap(walk),
+  ].map((p) => relative(repo, p));
+  const lines = files.sort().flatMap((f) => {
+    const h = fileHash(join(repo, f));
+    return h ? [`${f}\0${h}`] : [];
+  });
+  return sha(lines.join('\n'));
+}
+
+// The shell's hash: its built scripts (with the placeholder its hash then replaces) and its page and styles.
+export const shellHash = (parts: (string | Buffer)[]) => sha(parts.map((p) => sha(p)).join('\n'));
+
+const HASH = /^[0-9a-f]{64}$/;
+
+export function readStamp(www: string): Stamp | null {
+  try {
+    const s = JSON.parse(readFileSync(join(www, 'build.json'), 'utf8')) as Partial<Stamp>;
+    return typeof s.build === 'string' && HASH.test(s.build) && typeof s.shell === 'string' && HASH.test(s.shell)
+      ? { build: s.build, shell: s.shell }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export const writeStamp = (www: string, s: Stamp) => writeFileSync(join(www, 'build.json'), `${JSON.stringify(s)}\n`);
+
+// Why a test's page is stale, or null: its build (test-build) isn't the round's, or a result (first
+// picture, a jump, done) comes before it said any (`before`: the round's events so far). Safari can serve
+// a page from its cache, and www/ can be rebuilt mid-round.
+export function stalePage(
+  round: string,
+  before: readonly LabEvent[],
+  e: LabEvent,
+): { test: string; why: string } | null {
+  if (e.type === 'test-build')
+    return e.build === round
+      ? null
+      : {
+          test: e.test,
+          why: `Stale page: from page sources ${e.build.slice(0, 9)}, the round's are ${round.slice(0, 9)}.`,
+        };
+  const said = (test: string) => before.some((x) => x.type === 'test-build' && x.test === test);
+  if ((e.type === 'startup' || e.type === 'jump' || e.type === 'test-done') && !said(e.test))
+    return { test: e.test, why: 'Stale page: it never said which build it is from.' };
+  return null;
+}

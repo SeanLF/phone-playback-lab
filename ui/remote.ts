@@ -1,8 +1,8 @@
 // The phone's test remote: stays the top page so the wake lock and the event streams survive each
 // test; tests load in iframes, one per slot (ui/slots.ts), stacked so every video is on screen. The
 // status pill shows the round's progress (from the lab's event stream) with a ring, or the running
-// test's title when no round is planned. It tells the Mac its state as events: its build (page) each
-// time its control stream opens, and whether its screen stays on (screen) whenever that changes; the
+// test's title when no round is planned. It tells the Mac its state as events: the hash of its own
+// built files (remote) each time its control stream opens, and whether its screen stays on (screen) whenever that changes; the
 // Mac's preflight and round runner go by them (server/preflight.ts, server/runner.ts).
 import { $ } from './dom.ts';
 import type { Stored } from './events.ts';
@@ -53,8 +53,8 @@ function layout(of: number): void {
     frames.push(f);
   }
 }
-// The commit these pages were built from (rolldown.config.ts).
-declare const LAB_BUILD: string;
+// The hash of this remote's own built files (rolldown.config.ts): the Mac reloads it only when they change.
+declare const LAB_SHELL: string;
 const id = new URLSearchParams(location.search).get('id') ?? (/iPhone/.test(navigator.userAgent) ? 'phone' : 'mac');
 const beacon = (line: string) => debug('remote', line);
 const status = (state: 'connected' | 'running' | 'done' | 'error', text: string) => {
@@ -157,7 +157,7 @@ control.addEventListener('message', (e: MessageEvent<string>) => {
 });
 control.addEventListener('error', () => status('error', 'Disconnected from the Mac, retrying…'));
 control.addEventListener('open', () => {
-  send({ type: 'page', phone: id, build: LAB_BUILD });
+  send({ type: 'remote', phone: id, shell: LAB_SHELL });
   tellScreen();
   if (!showProgress() && bar.dataset['state'] !== 'running') status('connected', 'Connected');
 });

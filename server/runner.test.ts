@@ -40,8 +40,8 @@ describe('the runner', () => {
 
   it("a round that can't write its results still ends: failed, saying why, link cleared", async () => {
     const l = await start();
-    // www/ is a file, so www/data/ can't be made.
-    writeFileSync(join(l.dir, 'www'), '');
+    // www/data is a file, so the round's comparison data can't be written there.
+    writeFileSync(join(l.www, 'data'), '');
     await l.phone();
     await round(l, ['sws/index.html?fake=200'], { sim: true });
     const s = await until(

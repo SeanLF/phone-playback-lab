@@ -1,52 +1,21 @@
 // Runs a round of test pages on a phone, in plan order, up to `concurrency` at once (server/schedule.ts),
 // inside the server, so abort always reaches it. A test ends with its page's test-done or test-failed, or
-// after pageTimeoutMs. If the phone's screen goes off or its remote disconnects, the running tests are
-// recorded as interrupted and re-queued at the end, and nothing starts until the phone is back (or the
-// round fails after wakeTimeoutMs). However a round ends, the link is cleared and the phone idled.
+// after pageTimeoutMs; it fails at once if its page is stale (server/build-stamp.ts). If the phone's screen
+// goes off or its remote disconnects, the running tests are recorded as interrupted and re-queued at the
+// end, and nothing starts until the phone is back (or the round fails after wakeTimeoutMs). However a
+// round ends, the link is cleared and the phone idled.
 import { randomBytes } from 'node:crypto';
 import type { LabEvent, Stored } from '../ui/events.ts';
 import type { Summary } from '../ui/results-data.ts';
+import { stalePage } from './build-stamp.ts';
 import type { Link } from './files.ts';
 import { preflight, type Refusal } from './preflight.ts';
-import type { Finished, RunnerDeps, Spec } from './runner-types.ts';
-import { type Decision, decide, ended, type Slots, slots, started } from './schedule.ts';
+import type { Last, Run, RunnerDeps, Spec } from './runner-types.ts';
+import { type Decision, decide, ended, slots, started } from './schedule.ts';
 
 // The simulated bad link: 300–450 ms per request, 15 Mbit/s per response.
 export const SIM: Link = { delayMs: 300, jitterMs: 150, slowPct: 0, bwKbps: 15_000 };
 const CLEAR: Link = { delayMs: 0, jitterMs: 0, slowPct: 0, bwKbps: 0 };
-
-type Queued = Spec['pages'][number] & { test: string };
-
-interface Run {
-  id: string;
-  spec: Spec;
-  // Every test the round will run, in order; a retry is appended. Slots index into it.
-  queue: Queued[];
-  slots: Slots;
-  running: Map<string, { slot: number; deadline: number }>;
-  events: Stored[];
-  // Since when the phone hasn't been ready (connected, screen kept on); null while it is.
-  pausedAt: number | null;
-  aborted: boolean;
-  poke: () => void;
-  // How each test that left `running` ended: done, failed: why, or interrupted: why.
-  outcomes: Map<string, string>;
-  // Stops listening to events: from then on, nothing that happens is this round's.
-  unsubscribe: () => void;
-  // For its results: the commit its pages were built from, and the phone's device class.
-  commit: string;
-  device: Finished['device'];
-}
-
-interface Last {
-  id: string;
-  name: string;
-  outcome: 'done' | 'failed' | 'aborted';
-  why: string | null;
-  summary: Summary[];
-  // Where its results were banked (results/<id>), or why they weren't.
-  bank: string | null;
-}
 
 const newTest = (n: number) => `t${n}-${randomBytes(3).toString('hex')}`;
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -59,7 +28,7 @@ export function runner(d: RunnerDeps) {
     preflight({
       to,
       phone: d.phones.get(to),
-      head: d.head(),
+      sources: d.sources(),
       built: d.built(),
       link: d.link,
       running: active?.spec.name ?? null,
@@ -96,17 +65,24 @@ export function runner(d: RunnerDeps) {
     void d.phones.send(r.spec.to, { go: 'idle.html' }).catch(() => 0);
   };
 
+  // A running test ended: its slot frees; with tests at once, it is unloaded so its video stops fetching
+  // while the slot waits out the stagger.
+  const end = (r: Run, test: string, outcome: string) => {
+    const slot = r.running.get(test)?.slot ?? 0;
+    r.running.delete(test);
+    r.slots = ended(r.slots, slot);
+    r.outcomes.set(test, outcome);
+    if (r.spec.concurrency > 1 && !r.aborted)
+      void d.phones.send(r.spec.to, { go: 'idle.html', slot, of: r.spec.concurrency }).catch(() => 0);
+  };
+
   const listen = (r: Run) => (e: Stored) => {
     r.events.push(e);
-    if ((e.type === 'test-done' || e.type === 'test-failed') && r.running.has(e.test)) {
-      const slot = r.running.get(e.test)?.slot ?? 0;
-      r.running.delete(e.test);
-      r.slots = ended(r.slots, slot);
-      r.outcomes.set(e.test, e.type === 'test-done' ? 'done' : `failed: ${e.reason}`);
-      // With tests at once, unload it so its video stops fetching while the slot waits out the stagger.
-      if (r.spec.concurrency > 1 && !r.aborted)
-        void d.phones.send(r.spec.to, { go: 'idle.html', slot, of: r.spec.concurrency }).catch(() => 0);
-    }
+    const stale = stalePage(r.build, r.events, e);
+    if (stale && r.running.has(stale.test))
+      d.events.record({ type: 'test-failed', test: stale.test, reason: stale.why });
+    if ((e.type === 'test-done' || e.type === 'test-failed') && r.running.has(e.test))
+      end(r, e.test, e.type === 'test-done' ? 'done' : `failed: ${e.reason}`);
     r.poke();
   };
 
@@ -237,6 +213,7 @@ export function runner(d: RunnerDeps) {
         poke: () => {},
         outcomes: new Map(),
         unsubscribe: () => {},
+        build: d.built()?.build ?? '',
         commit: d.head(),
         device: d.phones.get(spec.to)?.ua === 'iPhone' ? 'iPhone' : 'other',
       };

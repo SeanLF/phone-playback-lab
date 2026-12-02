@@ -1,6 +1,6 @@
 // The lab's control plane: an oRPC router (Valibot schemas) on the Hono app, at /ctl/rpc. tools/run.ts
 // and tools/ctl.ts call it with a typed client (ControlClient).
-//   phone.status   every phone's state: connected, screen, build of its remote
+//   phone.status   every phone's state: connected, screen, hash of its remote's own files (shell)
 //   phone.go       loads a page on a phone, into one slot of `of` (ui/slots.ts); not during a round
 //   phone.reload   reloads a phone's remote
 //   link.get/set/clear   the simulated bad link; keys left out of set go back to 0; set and clear

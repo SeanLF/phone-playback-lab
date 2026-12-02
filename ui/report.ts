@@ -17,6 +17,9 @@ import { send } from './send.ts';
 // The test id tools/run.ts gave this page (?r=), so the Mac never mistakes a dying page's events for
 // this run's; '-' when the page was opened by hand.
 const TEST = new URLSearchParams(location.search).get('r') || '-';
+// The page sources this page was built from (rolldown.config.ts); sent first, so the Mac can tell a
+// stale page (an old build, or one Safari kept in its cache) from the round's.
+declare const LAB_BUILD: string;
 
 export interface Report extends Reporter {
   // A note for the Mac's debug log and the page's details list; not a result.
@@ -41,6 +44,7 @@ const bar = (ms: number, max: number) =>
   html`<span class="bar" aria-hidden="true" style=${styleMap(ms >= 0 ? { '--w': `${Math.max(2, (ms / max) * 100)}%` } : {})}></span>`;
 
 export function createReport(seeks: number[], main: HTMLElement = $('main')): Report {
+  send({ type: 'test-build', test: TEST, build: LAB_BUILD });
   let targets = seeks;
   // Index 0 is the first picture, i the i-th jump.
   const results: Result[] = [];

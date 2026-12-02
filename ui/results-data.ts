@@ -25,7 +25,8 @@ export const Meta = v.strictObject({
     v.array(v.strictObject({ page: v.pipe(v.string(), v.maxLength(500)), arm: Id, label: Text })),
     v.minLength(1),
   ),
-  // The commit the pages were built from; null for a round imported from before the bank recorded it.
+  // The commit checked out when the round started; null for a round imported from before the bank recorded
+  // it. Each test's own build (a hash of its page sources) is in its events (test-build).
   commit: v.nullable(v.pipe(v.string(), v.regex(/^[0-9a-f]{40}$/))),
   // Only the device class: never a host name or a full user agent.
   device: v.picklist(['iPhone', 'other']),

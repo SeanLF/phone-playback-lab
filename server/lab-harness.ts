@@ -1,8 +1,9 @@
 // For tests: a lab server on a real socket (server/lab.ts) in a temporary directory, the typed client
-// the tools use, and the fake remote (tools/fake-remote.ts) as its phone. HEAD and www/'s build are
-// given, not read from git. Call stopAll after each test.
+// the tools use, and the fake remote (tools/fake-remote.ts) as its phone. HEAD and the page sources' hash
+// are given, not read from git and the tree; www/build.json is written as a build would (stamp; null: none).
+// Call stopAll after each test.
 import { once } from 'node:events';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -13,28 +14,37 @@ import { control } from '../tools/ctl.ts';
 import { fakeRemote } from '../tools/fake-remote.ts';
 import { readStored } from '../ui/events.ts';
 import { reduce } from '../ui/round.ts';
+import { type Stamp, writeStamp } from './build-stamp.ts';
 import type { Link } from './files.ts';
 import { type LabOptions, lab } from './lab.ts';
 
 export const HEAD = 'a'.repeat(40);
-export const OLD = 'b'.repeat(40);
+// Page sources and shells, by hash: the current ones and older ones.
+export const SRC = 'c'.repeat(64);
+export const OLD_SRC = 'd'.repeat(64);
+export const SHELL = 'e'.repeat(64);
+export const OLD_SHELL = 'f'.repeat(64);
 const stops: (() => void)[] = [];
 export const stopAll = () => {
   for (const stop of stops.splice(0)) stop();
 };
 
-export async function start(o: Partial<LabOptions> = {}) {
+export async function start(o: Partial<LabOptions> & { stamp?: Stamp | null } = {}) {
+  const { stamp = { build: SRC, shell: SHELL }, ...opts } = o;
   const dir = mkdtempSync(join(tmpdir(), 'lab-'));
+  const www = opts.www ?? join(dir, 'www');
+  mkdirSync(www, { recursive: true });
+  if (stamp) writeStamp(www, stamp);
   const link: Link = { delayMs: 0, jitterMs: 0, slowPct: 0, bwKbps: 0 };
   const { app } = lab({
     repo: dir,
-    www: join(dir, 'www'),
     runs: join(dir, 'runs'),
     link,
     head: () => HEAD,
-    built: () => HEAD,
+    sources: () => SRC,
     hosts: async (_c, next) => next(),
-    ...o,
+    ...opts,
+    www,
   });
   const server = serve({ fetch: app.fetch, port: 0, hostname: '127.0.0.1' }) as Server;
   await once(server, 'listening');
@@ -45,8 +55,9 @@ export async function start(o: Partial<LabOptions> = {}) {
   });
   const url = `http://127.0.0.1:${port}`;
   const ctl = control(port);
-  const phone = (build = HEAD, screen: 'awake' | 'unguarded' | 'hidden' = 'awake') =>
-    fakeRemote(url, { build, screen }).then((f) => {
+  // The fake remote; its shell and its test pages' build are www/build.json's unless given.
+  const phone = (screen: 'awake' | 'unguarded' | 'hidden' = 'awake', o: { shell?: string; pages?: string } = {}) =>
+    fakeRemote(url, { screen, ...o }).then((f) => {
       stops.push(f.close);
       return f;
     });
@@ -55,7 +66,7 @@ export async function start(o: Partial<LabOptions> = {}) {
     const events = readStored(readFileSync(join(dir, 'runs', `${name}.jsonl`), 'utf8'));
     return { events, round: events.reduce(reduce, null) };
   };
-  return { dir, url, ctl, link, phone, results };
+  return { dir, www, url, ctl, link, phone, results };
 }
 
 export type Lab = Awaited<ReturnType<typeof start>>;

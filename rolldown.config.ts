@@ -1,15 +1,14 @@
 // Builds every browser script from TypeScript into www/ (git-ignored outputs).
 // Pages are ES modules; Service Workers are classic scripts (IIFE) at fixed paths.
-import { execFileSync } from 'node:child_process';
-import { cpSync, writeFileSync } from 'node:fs';
+import { cpSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin, type RolldownOptions } from 'rolldown';
 import { writeBankPages } from './server/bank-pages.ts';
+import { playsvideo, shellHash, sourcesHash, writeStamp } from './server/build-stamp.ts';
 
 const at = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 // playsvideo sources: the byte-range branch for the Service Worker, the built current player for psvm.
-const PSV_SRC = at('../playsvideo/.variants/wt-br/src');
-const PSV_BUILD = at('../playsvideo/.variants/armwin4');
+const { src: PSV_SRC, build: PSV_BUILD } = playsvideo(at('.'));
 
 // The engine loads ffmpeg at run time from new URL('../vendor/ffmpeg-core-audio/…', import.meta.url),
 // i.e. www/vendor/ next to www/psvm/. Bundlers leave that URL alone and don't copy what it points
@@ -22,15 +21,28 @@ const copyVendor: Plugin = {
   },
 };
 
-// What the pages are built from: HEAD, '+dirty' when the page sources have uncommitted changes. The
-// remote reports it (LAB_BUILD) and www/build.json records it, so the server's preflight can refuse a
-// round on pages that aren't HEAD's (server/preflight.ts).
-const git = (...args: string[]) => execFileSync('git', args, { cwd: at('.'), encoding: 'utf8' }).trim();
-const BUILD = `${git('rev-parse', 'HEAD')}${git('status', '--porcelain', '--', 'ui', 'spikes', 'rolldown.config.ts') ? '+dirty' : ''}`;
+// What the pages are built from, by content (server/build-stamp.ts): BUILD, the hash of the page sources,
+// which every test page reports as it starts (LAB_BUILD); and the hash of the remote's own built files,
+// which the remote reports (LAB_SHELL). The remote's script can't hold its own hash, so it is built with a
+// placeholder, hashed with it, and the hash then replaces it. www/build.json records both, for preflight.
+const BUILD = sourcesHash(at('.'));
+const SHELL_PLACEHOLDER = 'lab-shell-placeholder';
+let shell = '';
 const stamp: Plugin = {
   name: 'build-stamp',
+  generateBundle(_, bundle) {
+    const chunks = Object.values(bundle)
+      .flatMap((c) => (c.type === 'chunk' ? [c] : []))
+      .sort((a, b) => a.fileName.localeCompare(b.fileName));
+    const code = chunks.map((c) => c.code).join('\n');
+    // With the build hash in it, every page-source change would change the shell and need a reload.
+    if (code.includes(BUILD)) this.error('The remote embeds the page sources hash (LAB_BUILD): it must not.');
+    if (code.split(SHELL_PLACEHOLDER).length !== 2) this.error('The remote must hold LAB_SHELL exactly once.');
+    shell = shellHash([code, readFileSync(at('www/remote.html')), readFileSync(at('www/lab.css'))]);
+    for (const c of chunks) c.code = c.code.replace(SHELL_PLACEHOLDER, shell);
+  },
   writeBundle() {
-    writeFileSync(at('www/build.json'), `${JSON.stringify({ build: BUILD })}\n`);
+    writeStamp(at('www'), { build: BUILD, shell });
   },
 };
 
@@ -52,7 +64,7 @@ const page = (
   input,
   plugins,
   resolve: { alias },
-  transform: { define: { LAB_BUILD: JSON.stringify(BUILD) } },
+  transform: { define: { LAB_BUILD: JSON.stringify(BUILD), LAB_SHELL: JSON.stringify(SHELL_PLACEHOLDER) } },
   platform: 'browser',
   output: {
     dir,

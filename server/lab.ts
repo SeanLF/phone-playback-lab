@@ -2,11 +2,12 @@
 //   app      /events (server/events.ts), /ctl/… (server/control.ts), the files in www/ (server/files.ts)
 //   control  the control routes alone, with or without the /ctl prefix (Tailscale Serve maps /ctl to its port)
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Hono, type MiddlewareHandler } from 'hono';
 import { bankRound } from './bank.ts';
 import { writeBankPages } from './bank-pages.ts';
+import { readStamp, type Stamp, sourcesHash } from './build-stamp.ts';
 import { controlRoutes } from './control.ts';
 import { eventRoutes } from './events.ts';
 import { fileRoutes, type Link } from './files.ts';
@@ -23,23 +24,16 @@ export interface LabOptions {
   www: string;
   runs: string;
   link: Link;
+  // The commit checked out, the page sources' hash now, and www/'s build stamp (default: from the repo
+  // and www/build.json, server/build-stamp.ts).
   head?: () => string;
-  built?: () => string | null;
+  sources?: () => string;
+  built?: () => Stamp | null;
   pageTimeoutMs?: number;
   wakeTimeoutMs?: number;
   // Which Host headers are served (default: this Mac's own names).
   hosts?: MiddlewareHandler;
 }
-
-// The build stamp rolldown.config.ts writes next to the pages it built.
-const buildStamp = (www: string): string | null => {
-  try {
-    const { build } = JSON.parse(readFileSync(join(www, 'build.json'), 'utf8')) as { build?: unknown };
-    return typeof build === 'string' ? build : null;
-  } catch {
-    return null;
-  }
-};
 
 // A round's results: its events (runs/<name>.jsonl), the comparison page's data (www/data/), then, unless
 // it was aborted, its entry in the results bank (results/, server/bank.ts) and the /results/ page's data.
@@ -71,7 +65,8 @@ export function lab(o: LabOptions): { app: Hono; control: Hono } {
     link: o.link,
     events,
     head: o.head ?? (() => execFileSync('git', ['rev-parse', 'HEAD'], { cwd: o.repo, encoding: 'utf8' }).trim()),
-    built: o.built ?? (() => buildStamp(o.www)),
+    sources: o.sources ?? (() => sourcesHash(o.repo)),
+    built: o.built ?? (() => readStamp(o.www)),
     save: saver(o),
     pageTimeoutMs: o.pageTimeoutMs ?? 150_000,
     wakeTimeoutMs: o.wakeTimeoutMs ?? 15 * 60_000,
