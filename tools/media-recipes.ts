@@ -1,6 +1,6 @@
 // The lab's test media: three Blender open movies (CC BY), checked against the SHA-256 recorded here, and the
-// variants tools/media.ts encodes from them into www/media/. The encode settings below are the whole recipe:
-// same ffmpeg build, same bytes. README's "Test media" section explains why each variant is there.
+// variants tools/media.ts encodes from them into www/media/. The shared filters and muxer flags are in
+// tools/media.ts. README's "Test media" section explains why each variant is there.
 
 export interface Source {
   id: 'sintel' | 'tos' | 'bbb';
@@ -51,7 +51,7 @@ export const SOURCES: Source[] = [
 
 export interface Variant {
   file: string;
-  /** Sources in play order; a clip takes the first `clipSec` seconds of its one source. */
+  /** Sources in play order. With `clipSec`, take the first seconds of each source. */
   from: Source['id'][];
   clipSec?: number;
   container: string;
@@ -64,8 +64,23 @@ export interface Variant {
 
 const CLIP_SEC = 300;
 // Keyframes at most 4 s apart (96 frames at 24 fps), and at scene cuts: segments of 1 to 4 s, like most films.
-const X264 = ['-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-maxrate', '6M', '-bufsize', '12M'];
-const X264_GOP = ['-profile:v', 'high', '-x264-params', 'keyint=96:min-keyint=24:scenecut=40'];
+// VBV rate control can vary with frame thread scheduling. See the issue #22 evidence in docs/decisions.md.
+const X264 = [
+  '-c:v',
+  'libx264',
+  '-preset',
+  'medium',
+  '-crf',
+  '20',
+  '-maxrate',
+  '6M',
+  '-bufsize',
+  '12M',
+  '-profile:v',
+  'high',
+  '-x264-params',
+  'keyint=96:min-keyint=24:scenecut=40:threads=1',
+];
 const X265 = [
   '-c:v',
   'libx265',
@@ -91,7 +106,7 @@ export const VARIANTS: Variant[] = [
     container: 'Matroska',
     video: 'H.264',
     audio: 'E-AC-3',
-    args: [...X264, ...X264_GOP, ...EAC3],
+    args: [...X264, ...EAC3],
     why: 'Default seek-test file: the three films back to back (37 min), so the 5–25 min jump plan applies',
   },
   {
@@ -101,7 +116,7 @@ export const VARIANTS: Variant[] = [
     container: 'MP4, index first (faststart)',
     video: 'H.264',
     audio: 'AAC',
-    args: [...X264, ...X264_GOP, ...AAC, '-movflags', '+faststart'],
+    args: [...X264, ...AAC, '-movflags', '+faststart'],
     why: 'The common web MP4: index at the front',
   },
   {
@@ -111,7 +126,7 @@ export const VARIANTS: Variant[] = [
     container: 'MP4, fragmented',
     video: 'H.264',
     audio: 'AAC',
-    args: [...X264, ...X264_GOP, ...AAC, ...FRAG],
+    args: [...X264, ...AAC, ...FRAG],
     why: 'Fragmented MP4: no up-front sample index to read',
   },
   {

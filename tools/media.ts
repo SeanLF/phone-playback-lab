@@ -1,9 +1,10 @@
 // Builds the lab's test media (`mise run media`): downloads the Blender open movies listed in
 // tools/media-recipes.ts into a cache outside the repo, checks each against its SHA-256, encodes the variants
 // into www/media/ with ffmpeg, and writes media/manifest.json (what each file is, its licence and its hash).
-//   node tools/media.ts [--force] [--only FILE]
+//   mise run media [--force | --check] [--only FILE]
 // --force re-encodes files that already exist. LAB_MEDIA_CACHE overrides the cache folder
 // (default: ~/Library/Caches/phone-playback-lab). Media files are never committed (.gitignore).
+// --check compares two short encodes in a temporary directory. Default: clip-h264-aac-frag.mp4.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
@@ -11,12 +12,14 @@ import {
   createWriteStream,
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   renameSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -25,11 +28,13 @@ import { DEFAULT_SRC } from '../ui/test-media.ts';
 import { SOURCES, type Source, VARIANTS, type Variant } from './media-recipes.ts';
 
 const { values: opt } = parseArgs({
-  options: { force: { type: 'boolean', default: false }, only: { type: 'string' } },
+  options: { force: { type: 'boolean' }, check: { type: 'boolean' }, only: { type: 'string' } },
 });
+if (opt.check && opt.force) throw new Error('--check and --force are mutually exclusive');
 const CACHE = process.env['LAB_MEDIA_CACHE'] || join(homedir(), 'Library/Caches/phone-playback-lab');
 const OUT = 'www/media';
 const MANIFEST = 'media/manifest.json';
+const CHECK_SECONDS = 20;
 
 function ffmpegVersion(): string {
   const r = spawnSync('ffmpeg', ['-version'], { encoding: 'utf8' });
@@ -64,7 +69,7 @@ async function film(s: Source): Promise<string> {
   return path;
 }
 
-// No metadata, chapters, encoder or muxer version strings: the same settings give the same bytes.
+// Strip source metadata and chapters, and request bitexact output from the muxer and codecs.
 const CLEAN = [
   '-map_metadata',
   '-1',
@@ -104,9 +109,9 @@ function inputArgs(v: Variant, paths: Map<string, string>): string[] {
   ];
 }
 
-function encode(v: Variant, paths: Map<string, string>): void {
-  const out = join(OUT, v.file);
-  const tmp = join(OUT, `.tmp-${v.file}`);
+function encode(v: Variant, paths: Map<string, string>, dir: string): void {
+  const out = join(dir, v.file);
+  const tmp = join(dir, `.tmp-${v.file}`);
   console.log(`encoding ${v.file}`);
   const args = [
     '-hide_banner',
@@ -125,6 +130,25 @@ function encode(v: Variant, paths: Map<string, string>): void {
   renameSync(tmp, out);
 }
 
+async function check(v: Variant, paths: Map<string, string>): Promise<void> {
+  const clip = { ...v, clipSec: Math.min(v.clipSec ?? CHECK_SECONDS, CHECK_SECONDS) };
+  const dir = mkdtempSync(join(tmpdir(), 'phone-playback-media-'));
+  try {
+    console.log(`Checking the first ${clip.clipSec} s of each source for ${clip.file}`);
+    const hashes = [];
+    for (let run = 1; run <= 2; run++) {
+      encode(clip, paths, dir);
+      const hash = await sha256(join(dir, clip.file));
+      hashes.push(hash);
+      console.log(`Build ${run} SHA-256 ${hash}`);
+    }
+    if (hashes[0] !== hashes[1]) throw new Error(`${clip.file}: SHA-256 mismatch`);
+    console.log(`${clip.file}: short encodes match`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 const format = (file: string) =>
   ({ mkv: 'matroska', mka: 'matroska', mp4: 'mp4', m4a: 'ipod', webm: 'webm', mp3: 'mp3' })[
     file.slice(file.lastIndexOf('.') + 1)
@@ -139,60 +163,69 @@ function durationSec(path: string): number {
   return Math.round(Number(out.trim()) * 1000) / 1000;
 }
 
+async function writeManifest(version: string): Promise<void> {
+  const files = [];
+  for (const v of VARIANTS) {
+    const path = join(OUT, v.file);
+    if (!existsSync(path)) continue;
+    const sources = SOURCES.filter((s) => v.from.includes(s.id));
+    files.push({
+      file: `media/${v.file}`,
+      sources: sources.map((s) => (v.clipSec ? `${s.title}, first ${v.clipSec} s` : s.title)),
+      licence: sources[0]?.licence,
+      attribution: sources.map((s) => s.attribution),
+      changes: `${v.clipSec ? `First ${v.clipSec} s only; ` : 'The films back to back; '}${v.video ? 'scaled and letterboxed to 1280×720 at 24 fps, ' : 'audio only, '}sound downmixed to stereo at 48 kHz, re-encoded`,
+      container: v.container,
+      video: v.video,
+      audio: v.audio,
+      durationSec: durationSec(path),
+      size: statSync(path).size,
+      sha256: await sha256(path),
+      why: v.why,
+      encode: v.args.join(' '),
+    });
+  }
+  const manifest = {
+    note: 'Generated by `mise run media` (tools/media.ts); the encode settings are in tools/media-recipes.ts.',
+    ffmpeg: version,
+    default: DEFAULT_SRC,
+    normalise: { picture: PICTURE, sound: SOUND },
+    encodeFlags: CLEAN.join(' '),
+    sources: SOURCES.map(({ id, title, url, sha256: hash, size, licence, attribution }) => ({
+      id,
+      title,
+      url,
+      sha256: hash,
+      size,
+      licence,
+      attribution,
+    })),
+    files,
+  };
+  // Another ffmpeg build may encode differently: say which files no longer match the committed manifest.
+  const before: { file: string; sha256: string }[] = existsSync(MANIFEST)
+    ? JSON.parse(readFileSync(MANIFEST, 'utf8')).files
+    : [];
+  for (const f of files) {
+    const old = before.find((b) => b.file === f.file);
+    if (old && old.sha256 !== f.sha256) console.warn(`${f.file}: differs from the committed manifest (${version})`);
+  }
+  mkdirSync('media', { recursive: true });
+  writeFileSync(MANIFEST, `${JSON.stringify(manifest, null, 2)}\n`);
+  console.table(files.map((f) => ({ file: f.file, sec: f.durationSec, MB: (f.size / 1e6).toFixed(1) })));
+}
+
 const version = ffmpegVersion();
-const wanted = VARIANTS.filter((v) => !opt.only || v.file === opt.only);
-if (wanted.length === 0) throw new Error(`no variant named ${opt.only}`);
+const only = opt.only ?? (opt.check ? 'clip-h264-aac-frag.mp4' : undefined);
+const wanted = VARIANTS.filter((v) => only === undefined || v.file === only);
+if (wanted.length === 0) throw new Error(`no variant named ${only}`);
 const paths = new Map<string, string>();
 for (const s of SOURCES) if (wanted.some((v) => v.from.includes(s.id))) paths.set(s.id, await film(s));
-mkdirSync(OUT, { recursive: true });
-for (const v of wanted) if (opt.force || !existsSync(join(OUT, v.file))) encode(v, paths);
-
-const files = [];
-for (const v of VARIANTS) {
-  const path = join(OUT, v.file);
-  if (!existsSync(path)) continue;
-  const sources = SOURCES.filter((s) => v.from.includes(s.id));
-  files.push({
-    file: `media/${v.file}`,
-    sources: sources.map((s) => (v.clipSec ? `${s.title}, first ${v.clipSec} s` : s.title)),
-    licence: sources[0]?.licence,
-    attribution: sources.map((s) => s.attribution),
-    changes: `${v.clipSec ? `First ${v.clipSec} s only; ` : 'The films back to back; '}${v.video ? 'scaled and letterboxed to 1280×720 at 24 fps, ' : 'audio only, '}sound downmixed to stereo at 48 kHz, re-encoded`,
-    container: v.container,
-    video: v.video,
-    audio: v.audio,
-    durationSec: durationSec(path),
-    size: statSync(path).size,
-    sha256: await sha256(path),
-    why: v.why,
-    encode: v.args.join(' '),
-  });
+if (opt.check) {
+  console.log(version);
+  for (const v of wanted) await check(v, paths);
+} else {
+  mkdirSync(OUT, { recursive: true });
+  for (const v of wanted) if (opt.force || !existsSync(join(OUT, v.file))) encode(v, paths, OUT);
+  await writeManifest(version);
 }
-const manifest = {
-  note: 'Generated by `mise run media` (tools/media.ts); the encode settings are in tools/media-recipes.ts.',
-  ffmpeg: version,
-  default: DEFAULT_SRC,
-  normalise: { picture: PICTURE, sound: SOUND },
-  encodeFlags: CLEAN.join(' '),
-  sources: SOURCES.map(({ id, title, url, sha256: hash, size, licence, attribution }) => ({
-    id,
-    title,
-    url,
-    sha256: hash,
-    size,
-    licence,
-    attribution,
-  })),
-  files,
-};
-// Another ffmpeg build may encode differently: say which files no longer match the committed manifest.
-const before: { file: string; sha256: string }[] = existsSync(MANIFEST)
-  ? JSON.parse(readFileSync(MANIFEST, 'utf8')).files
-  : [];
-for (const f of files) {
-  const old = before.find((b) => b.file === f.file);
-  if (old && old.sha256 !== f.sha256) console.warn(`${f.file}: differs from the committed manifest (${version})`);
-}
-mkdirSync('media', { recursive: true });
-writeFileSync(MANIFEST, `${JSON.stringify(manifest, null, 2)}\n`);
-console.table(files.map((f) => ({ file: f.file, sec: f.durationSec, MB: (f.size / 1e6).toFixed(1) })));
