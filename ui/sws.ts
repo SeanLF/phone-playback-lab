@@ -84,7 +84,15 @@ export function run(main: HTMLElement, q: URLSearchParams, frameless = false): T
       const t0 = performance.now();
       v.src = playlist(q);
       v.play().catch((e: Error) => log(`play() ${e.name}`));
-      await measure(v, { arm, startT0: t0, seeks, log: measured, report, nudge: q.has('nudge') });
+      await measure(v, {
+        arm,
+        startT0: t0,
+        seeks,
+        log: measured,
+        report,
+        nudge: q.has('nudge'),
+        canvas: q.has('canvas'),
+      });
       report.done();
     } catch (e) {
       status.fail(String(e));

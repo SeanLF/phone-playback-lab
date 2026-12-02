@@ -17,6 +17,12 @@ export interface MeasureOptions {
   seeks: number[] | null;
   report: Reporter;
   log?: (line: string) => void;
+  /**
+   * Diagnosis (#29), off by default: also time each jump by drawing the video onto a canvas every frame. Drawing
+   * changes how Safari renders the video (rounds diag17, diag18: no lost frame callbacks while it ran, against
+   * about half of tests before), so it is not a neutral second detector.
+   */
+  canvas?: boolean;
   /** Diagnosis (#29): after a jump with no picture, try to bring the picture back and log what worked. */
   nudge?: boolean;
 }
@@ -52,7 +58,7 @@ async function jump(
   v: HTMLVideoElement,
   target: number,
   ts: number,
-  before: Uint8ClampedArray | string,
+  before: Uint8ClampedArray | string | null,
   log?: (line: string) => void,
 ) {
   let pictureAt: number | null = null,
@@ -81,6 +87,7 @@ async function jump(
     const near = (from: number) => !v.seeking && v.currentTime >= target + from && v.currentTime < target + 5;
     // One draw for the canvas detector.
     const look = (t: number) => {
+      if (before === null) return;
       const now = snapshot(v);
       draws++;
       seen = typeof now === 'string' ? now : describe(before, now);
@@ -89,13 +96,13 @@ async function jump(
     const tick = () => {
       const t = performance.now();
       if (movedAt === null && near(0.1)) movedAt = t;
-      if (canvasAt === null && near(-0.5)) look(t);
+      if (before !== null && canvasAt === null && near(-0.5)) look(t);
       if ((movedAt !== null && (pictureAt !== null || t > movedAt + 1000)) || t - ts > 30000) return res();
       requestAnimationFrame(tick);
     };
     tick();
   });
-  if (canvasAt === null)
+  if (before !== null && canvasAt === null)
     log?.(
       `canvas jump to ${target}: no change in ${draws} draws; last ${seen}; before ${typeof before === 'string' ? before : 'ok'}`,
     );
@@ -214,9 +221,41 @@ async function nudge(v: HTMLVideoElement, i: number, log?: (line: string) => voi
   log?.(`nudge jump ${i + 1}: no picture after any nudge`);
 }
 
+// After each jump: log the decoder's state, and after a jump with no frame callback (#29), whether the clock
+// moves (and, with ?canvas=1, whether drawn frames change). Returns where the jump landed and the dropped
+// frames, read before that 1 s probe lets the player run on.
+async function afterJump(
+  v: HTMLVideoElement,
+  i: number,
+  pictureAt: number | null,
+  canvas: boolean,
+  log?: (line: string) => void,
+) {
+  const q = v.getVideoPlaybackQuality();
+  const decoded = (v as HTMLVideoElement & { webkitDecodedFrameCount?: number }).webkitDecodedFrameCount;
+  const ranges = Array.from(
+    { length: v.buffered.length },
+    (_, k) => `${v.buffered.start(k).toFixed(1)}-${v.buffered.end(k).toFixed(1)}`,
+  );
+  const landed = v.currentTime;
+  const dropped = q.droppedVideoFrames;
+  let still = '';
+  if (pictureAt === null) {
+    const ct0 = v.currentTime;
+    const first = canvas ? snapshot(v) : null;
+    await sleep(1000);
+    const drawn = first === null ? '' : ` canvas=${compare(first, snapshot(v))}`;
+    still = ` paused=${v.paused} seeking=${v.seeking} ended=${v.ended} time=${v.currentTime.toFixed(2)} moved1s=${(v.currentTime - ct0).toFixed(2)} rate=${v.playbackRate}${drawn}`;
+  }
+  log?.(
+    `after jump ${i + 1}: total=${q.totalVideoFrames} dropped=${q.droppedVideoFrames} corrupted=${q.corruptedVideoFrames} decoded=${decoded ?? '?'} ready=${v.readyState} net=${v.networkState} buffered=${ranges.join(',')}${still}`,
+  );
+  return { landed, dropped };
+}
+
 export async function measure(
   v: HTMLVideoElement,
-  { arm, startT0, seeks, report, log, nudge: tryNudge }: MeasureOptions,
+  { arm, startT0, seeks, report, log, nudge: tryNudge, canvas = false }: MeasureOptions,
 ) {
   performance.mark('load', { startTime: startT0 });
   const firstFrameMs = timing('startup', startT0, await firstFrame(v));
@@ -231,33 +270,11 @@ export async function measure(
       await v.play().catch(() => {});
       await sleep(500);
     }
-    const before = snapshot(v);
+    const before = canvas ? snapshot(v) : null;
     const ts = performance.now();
     performance.mark(`jump ${i + 1}`, { startTime: ts, detail: { to: target } });
     const { pictureAt, movedAt, canvasAt } = await jump(v, target, ts, before, log);
-    // Decoder state after each jump: tells "no frames decoded" from "decoded but not shown".
-    const q = v.getVideoPlaybackQuality();
-    const decoded = (v as HTMLVideoElement & { webkitDecodedFrameCount?: number }).webkitDecodedFrameCount;
-    const ranges = Array.from(
-      { length: v.buffered.length },
-      (_, k) => `${v.buffered.start(k).toFixed(1)}-${v.buffered.end(k).toFixed(1)}`,
-    );
-    // After a jump with no picture (#29): is the clock moving? A paused or stuck player differs from one
-    // that plays without presenting.
-    // Read before the probe below, which lets the player run another second.
-    const landed = v.currentTime;
-    const dropped = q.droppedVideoFrames;
-    let still = '';
-    if (pictureAt === null) {
-      const ct0 = v.currentTime;
-      const first = snapshot(v);
-      await sleep(1000);
-      const second = snapshot(v);
-      still = ` paused=${v.paused} seeking=${v.seeking} ended=${v.ended} time=${v.currentTime.toFixed(2)} moved1s=${(v.currentTime - ct0).toFixed(2)} rate=${v.playbackRate} canvas=${compare(first, second)}`;
-    }
-    log?.(
-      `after jump ${i + 1}: total=${q.totalVideoFrames} dropped=${q.droppedVideoFrames} corrupted=${q.corruptedVideoFrames} decoded=${decoded ?? '?'} ready=${v.readyState} net=${v.networkState} buffered=${ranges.join(',')}${still}`,
-    );
+    const { landed, dropped } = await afterJump(v, i, pictureAt, canvas, log);
     report.seek({
       type: 'jump',
       arm,
