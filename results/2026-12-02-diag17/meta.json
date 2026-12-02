@@ -1,0 +1,28 @@
+{
+  "round": "diag17",
+  "label": "Wi-Fi, canvas detector, framed vs frameless",
+  "started": "2026-12-02T23:48:54.303Z",
+  "link": "wifi",
+  "sim": null,
+  "variants": [
+    {
+      "page": "sws/index.html?seg=2",
+      "arm": "sws2",
+      "label": "Safari"
+    },
+    {
+      "page": "sws/index.html?seg=2&frame=0",
+      "arm": "sws2-frameless",
+      "label": "Safari, no iframe"
+    }
+  ],
+  "commit": "129b1a648a3b4fcabb728b096d359fa61e74153e",
+  "device": "iPhone",
+  "media": [
+    {
+      "file": "media/long-h264-eac3.mkv",
+      "sha256": "f148d469083c25cabd514163d6c7aabd6413a6e1021bb5fa0c4d23ee74e6b965",
+      "matchesManifest": false
+    }
+  ]
+}

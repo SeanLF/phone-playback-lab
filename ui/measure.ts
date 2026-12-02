@@ -48,14 +48,22 @@ const firstFrame = (v: HTMLVideoElement): Promise<number | null> =>
 
 // One jump: returns when the picture at the target showed (pictureAt) and the clock moved past it
 // (movedAt), as performance.now() times; null for what never happened within 30 s.
-async function jump(v: HTMLVideoElement, target: number, ts: number, log?: (line: string) => void) {
+async function jump(
+  v: HTMLVideoElement,
+  target: number,
+  ts: number,
+  before: Uint8ClampedArray | string,
+  log?: (line: string) => void,
+) {
   let pictureAt: number | null = null,
     movedAt: number | null = null,
     canvasAt: number | null = null,
+    draws = 0,
+    seen = 'none',
     missed = 0;
   // The second detector (#29: after some seeks Safari stops calling requestVideoFrameCallback while the
-  // picture plays): the first animation frame whose drawn video differs from the frame before the seek.
-  const before = snapshot(v);
+  // picture plays): the first animation frame whose drawn video differs from `before`, the frame drawn
+  // before the jump's clock started (so drawing it isn't timed).
   const cb: VideoFrameRequestCallback = (now, md) => {
     // Frames whose own time is far from the target: log the first few, so a timeline shift shows its size.
     if (Math.abs(md.mediaTime - target) >= 2 && missed++ < 3)
@@ -71,15 +79,26 @@ async function jump(v: HTMLVideoElement, target: number, ts: number, log?: (line
   await new Promise<void>((res) => {
     // Whether the clock is past `from` seconds after the target and still near it.
     const near = (from: number) => !v.seeking && v.currentTime >= target + from && v.currentTime < target + 5;
+    // One draw for the canvas detector.
+    const look = (t: number) => {
+      const now = snapshot(v);
+      draws++;
+      seen = typeof now === 'string' ? now : describe(before, now);
+      if (changed(before, now)) canvasAt = t;
+    };
     const tick = () => {
       const t = performance.now();
       if (movedAt === null && near(0.1)) movedAt = t;
-      if (canvasAt === null && near(-0.5) && changed(before, snapshot(v))) canvasAt = t;
+      if (canvasAt === null && near(-0.5)) look(t);
       if ((movedAt !== null && (pictureAt !== null || t > movedAt + 1000)) || t - ts > 30000) return res();
       requestAnimationFrame(tick);
     };
     tick();
   });
+  if (canvasAt === null)
+    log?.(
+      `canvas jump to ${target}: no change in ${draws} draws; last ${seen}; before ${typeof before === 'string' ? before : 'ok'}`,
+    );
   return { pictureAt, movedAt, canvasAt };
 }
 
@@ -113,8 +132,27 @@ function snapshot(v: HTMLVideoElement): Uint8ClampedArray | string {
 function changed(a: Uint8ClampedArray | string, b: Uint8ClampedArray | string): boolean {
   if (typeof a === 'string' || typeof b === 'string') return false;
   let diff = 0;
-  for (let i = 0; i < a.length; i++) if (i % 4 !== 3) diff += Math.abs((a[i] ?? 0) - (b[i] ?? 0));
-  return diff > (a.length / 4) * 3 * 3;
+  let lit = 0;
+  for (let i = 0; i < a.length; i++) {
+    if (i % 4 === 3) continue; // alpha
+    diff += Math.abs((a[i] ?? 0) - (b[i] ?? 0));
+    lit += b[i] ?? 0;
+  }
+  // A black draw is no picture: Safari may report the seek done before its layer has a frame.
+  return lit > 0 && diff > (a.length / 4) * 3 * 3;
+}
+
+// The detector's view of one draw against the pre-seek frame, for the log.
+function describe(a: Uint8ClampedArray | string, b: Uint8ClampedArray): string {
+  if (typeof a === 'string') return `before=${a}`;
+  let diff = 0;
+  let lit = 0;
+  for (let i = 0; i < b.length; i++) {
+    if (i % 4 === 3) continue;
+    diff += Math.abs((a[i] ?? 0) - (b[i] ?? 0));
+    lit += b[i] ?? 0;
+  }
+  return `diff=${diff} lit=${lit} threshold=${(a.length / 4) * 9}`;
 }
 
 function compare(a: Uint8ClampedArray | string, b: Uint8ClampedArray | string): string {
@@ -193,9 +231,10 @@ export async function measure(
       await v.play().catch(() => {});
       await sleep(500);
     }
+    const before = snapshot(v);
     const ts = performance.now();
     performance.mark(`jump ${i + 1}`, { startTime: ts, detail: { to: target } });
-    const { pictureAt, movedAt, canvasAt } = await jump(v, target, ts, log);
+    const { pictureAt, movedAt, canvasAt } = await jump(v, target, ts, before, log);
     // Decoder state after each jump: tells "no frames decoded" from "decoded but not shown".
     const q = v.getVideoPlaybackQuality();
     const decoded = (v as HTMLVideoElement & { webkitDecodedFrameCount?: number }).webkitDecodedFrameCount;
@@ -211,10 +250,10 @@ export async function measure(
     let still = '';
     if (pictureAt === null) {
       const ct0 = v.currentTime;
-      const before = snapshot(v);
+      const first = snapshot(v);
       await sleep(1000);
-      const after = snapshot(v);
-      still = ` paused=${v.paused} seeking=${v.seeking} ended=${v.ended} time=${v.currentTime.toFixed(2)} moved1s=${(v.currentTime - ct0).toFixed(2)} rate=${v.playbackRate} canvas=${compare(before, after)}`;
+      const second = snapshot(v);
+      still = ` paused=${v.paused} seeking=${v.seeking} ended=${v.ended} time=${v.currentTime.toFixed(2)} moved1s=${(v.currentTime - ct0).toFixed(2)} rate=${v.playbackRate} canvas=${compare(first, second)}`;
     }
     log?.(
       `after jump ${i + 1}: total=${q.totalVideoFrames} dropped=${q.droppedVideoFrames} corrupted=${q.corruptedVideoFrames} decoded=${decoded ?? '?'} ready=${v.readyState} net=${v.networkState} buffered=${ranges.join(',')}${still}`,
