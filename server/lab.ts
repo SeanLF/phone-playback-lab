@@ -2,7 +2,7 @@
 //   app      /events (server/events.ts), /ctl/… (server/control.ts), the files in www/ (server/files.ts)
 //   control  the control routes alone, with or without the /ctl prefix (Tailscale Serve maps /ctl to its port)
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Hono, type MiddlewareHandler } from 'hono';
 import type { Stored } from '../ui/events.ts';
@@ -66,7 +66,12 @@ export function lab(o: LabOptions): { app: Hono; control: Hono } {
     pageTimeoutMs: o.pageTimeoutMs ?? 150_000,
     wakeTimeoutMs: o.wakeTimeoutMs ?? 15 * 60_000,
   });
-  const ctl = controlRoutes({ phones: ph, link: o.link, runner: run });
+  const ctl = controlRoutes({
+    phones: ph,
+    link: o.link,
+    runner: run,
+    taken: (name) => existsSync(join(o.runs, `${name}.jsonl`)),
+  });
   const hosts = o.hosts ?? allowedHosts();
 
   const app = new Hono();

@@ -36,14 +36,15 @@ const LinkInput = v.object({
   slowPct: LinkValue(100),
   bwKbps: LinkValue(10_000_000),
 });
-const RESERVED_NAMES = new Set(['events', 'latest', 'requests']);
-const Checks = v.picklist(['phone', 'awake', 'build', 'page', 'link', 'round']);
+// Lower case: macOS file names ignore case, so Events.jsonl is events.jsonl.
+const RESERVED_NAMES = new Set(['events', 'latest']);
+const Checks = v.picklist(['phone', 'awake', 'build', 'page', 'link', 'round', 'name']);
 const RoundInput = v.pipe(
   v.object({
     // Not a name the lab writes itself: a round's results go to runs/<name>.jsonl and www/data/<name>.json.
     name: v.pipe(
       Id,
-      v.check((n) => !RESERVED_NAMES.has(n), 'That name is used by the lab itself: pick another.'),
+      v.check((n) => !RESERVED_NAMES.has(n.toLowerCase()), 'That name is used by the lab itself: pick another.'),
     ),
     label: v.optional(Text),
     pages: v.pipe(v.array(Page), v.minLength(1)),
@@ -63,9 +64,11 @@ export interface ControlDeps {
   phones: Phones;
   link: Link;
   runner: Runner;
+  // Whether a round of this name already has results: reusing it would overwrite the evidence.
+  taken: (name: string) => boolean;
 }
 
-function controlRouter({ phones, link, runner }: ControlDeps) {
+function controlRouter({ phones, link, runner, taken }: ControlDeps) {
   const refused = os.errors({
     REFUSED: {
       message: 'The round was refused.',
@@ -112,6 +115,10 @@ function controlRouter({ phones, link, runner }: ControlDeps) {
     },
     round: {
       start: refused.input(RoundInput).handler(({ input, errors }) => {
+        if (taken(input.name)) {
+          const why = `A round named ${input.name} already has results (runs/${input.name}.jsonl): pick another name.`;
+          throw errors.REFUSED({ message: why, data: { refusals: [{ check: 'name', why }] } });
+        }
         const r = runner.start({
           ...input,
           label: input.label ?? input.name,
