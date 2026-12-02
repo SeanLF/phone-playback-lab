@@ -1,4 +1,4 @@
-// The results file the Mac writes (tools/results.ts) and the comparison page reads.
+// The results file the Mac writes (server/results.ts) and the comparison page reads.
 export interface Row {
   time: string;
   arm: string;

@@ -86,7 +86,7 @@ function sendable(m: Readonly<Model>): number[] {
   const jumpNext = new Set<string>();
   const out: number[] = [];
   m.clean.forEach((e, i) => {
-    if (m.taken.has(i) || e.type === 'plan' || e.type === 'debug' || e.type === 'request') return;
+    if (m.taken.has(i) || e.type === 'plan' || e.type === 'debug' || e.type === 'request' || !('test' in e)) return;
     if (e.type !== 'test-start' && !started.has(e.test)) return;
     if (e.type === 'jump') {
       if (jumpNext.has(e.test)) return;

@@ -1,8 +1,10 @@
 // The lab's event log: POST /events validates one event (ui/events.ts), stamps it, appends it to a
 // JSONL file and re-broadcasts it to every GET /events stream (Server-Sent Events). A new stream
 // first gets the current round's events, so a page opened mid-round catches up. Debug and request events
-// are stored but only streamed with ?debug=1: the phone's stream stays quiet while it measures. Request
-// events come from the server itself (record, for server/files.ts); POST /events refuses them.
+// are stored but only streamed with ?debug=1: the phone's stream stays quiet while it measures. Events
+// the server itself observes or decides (requests, connections, the round's plan and test starts) come
+// in through record; POST /events refuses them. subscribe hands every stored event to the server's own
+// listeners (the phones' state, the round runner).
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { Hono } from 'hono';
@@ -18,13 +20,21 @@ interface Listener {
 
 // Debug and request events: kept in the file, streamed only to ?debug=1 listeners, not part of the round.
 const quiet = (e: LabEvent) => e.type === 'debug' || e.type === 'request';
+const SERVER_ONLY = new Set<LabEvent['type']>(['request', 'connection', 'plan', 'test-start', 'test-interrupted']);
 
-export function eventRoutes(file: string): { app: Hono; record: (event: LabEvent) => void } {
+export interface Events {
+  app: Hono;
+  record: (event: LabEvent) => Stored;
+  subscribe: (fn: (event: Stored) => void) => () => void;
+}
+
+export function eventRoutes(file: string): Events {
   mkdirSync(dirname(file), { recursive: true });
   const listeners = new Set<Listener>();
+  const subscribers = new Set<(event: Stored) => void>();
   let round: Stored[] = [];
 
-  const accept = (event: LabEvent): void => {
+  const accept = (event: LabEvent): Stored => {
     const stored: Stored = { ...event, at: new Date().toISOString() };
     appendFileSync(file, `${JSON.stringify(stored)}\n`);
     if (event.type === 'plan') round = [];
@@ -32,6 +42,14 @@ export function eventRoutes(file: string): { app: Hono; record: (event: LabEvent
     const data = JSON.stringify(stored);
     for (const l of listeners)
       if (l.debug || !quiet(event)) l.stream.writeSSE({ data }).catch(() => listeners.delete(l));
+    // A listener's bug must not lose the event for the others, nor fail the page that sent it.
+    for (const fn of subscribers)
+      try {
+        fn(stored);
+      } catch (error) {
+        console.error('event listener failed:', error);
+      }
+    return stored;
   };
 
   const app = new Hono();
@@ -48,7 +66,7 @@ export function eventRoutes(file: string): { app: Hono; record: (event: LabEvent
     }
     const parsed = parseEvent(body);
     if (!parsed.ok) return c.text(`${parsed.error}\n`, 400);
-    if (parsed.event.type === 'request') return c.text('request events come from the server\n', 400);
+    if (SERVER_ONLY.has(parsed.event.type)) return c.text(`${parsed.event.type} events come from the server\n`, 400);
     accept(parsed.event);
     return c.body(null, 204);
   });
@@ -74,5 +92,11 @@ export function eventRoutes(file: string): { app: Hono; record: (event: LabEvent
       }
     }),
   );
-  return { app, record: accept };
+  const subscribe = (fn: (event: Stored) => void) => {
+    subscribers.add(fn);
+    return () => {
+      subscribers.delete(fn);
+    };
+  };
+  return { app, record: accept, subscribe };
 }

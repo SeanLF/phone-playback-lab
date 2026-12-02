@@ -4,7 +4,7 @@
     "ui/{sws,psvm,remote,idle,swhold,compare,run,stats-demo}.ts",
     "spikes/*/sw.ts",
     "serve.ts",
-    "tools/{run,mascot-webp,fake-remote,media,bad-link-fixture}.ts"
+    "tools/{run,ctl,mascot-webp,fake-remote,media,bad-link-fixture}.ts"
   ],
   "project": ["ui/**/*.ts", "server/**/*.ts", "spikes/**/*.ts", "tools/**/*.ts", "*.ts"],
   "ignoreBinaries": ["mise", "tailscale", "sips", "cwebp", "ffmpeg", "ffprobe"],

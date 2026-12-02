@@ -53,18 +53,24 @@ not endorse this project.
 
 - `serve.ts`: one Hono app on 127.0.0.1:47099 (also answers the control routes on :47100).
   - `server/files.ts`: the files in `www/`, Range support, a simulated bad link on video files
-    (`DELAY_MS`, `JITTER_MS`, `SLOW_PCT`, `BW_KBPS` at start; `POST /ctl/link?delayMs=…` live; the
+    (`DELAY_MS`, `JITTER_MS`, `SLOW_PCT`, `BW_KBPS` at start; `node tools/ctl.ts link.set '{"delayMs":300}'` live; the
     jitter only adds, so `--sim`'s 300 + 150 means 300–450 ms). Every video request becomes one
     `request` event (`server/request-log.ts`): its test (the page's `?r`, which the players put on the
     media URL), range, arrival, end of the simulated wait, first byte out, end or abort, bytes sent.
   - `server/events.ts`: `POST /events` takes one typed event (schema: `ui/events.ts`, Valibot), appends
     it to `runs/events.jsonl` and re-broadcasts it on `GET /events` (Server-Sent Events; `?debug=1`
     adds debug and request events). `POST /log` still takes the HLS Service Worker's text lines, as debug events.
-  - `server/ctl.ts`: under `/ctl`; the phone's remote page holds `/ctl/events`, `POST /ctl/go?url=…`
-    loads a test page on it (`&slot=1&of=3`: into the 2nd of 3 stacked frames). Shell only: browser
-    posts are refused.
+  - `server/control.ts`: under `/ctl`; the phone's remote page holds `/ctl/events` (`server/phones.ts`),
+    and `/ctl/rpc` is an oRPC router: `phone.status/go/reload`, `link.get/set/clear`,
+    `round.start/status/abort`. `tools/ctl.ts` calls any of them from the shell
+    (`node tools/ctl.ts round.status`). Shell only: browser requests are refused.
+  - `server/runner.ts`: runs a round inside the server. `server/preflight.ts` refuses one unless the phone
+    is connected with its screen kept on, `www/` is built from HEAD (`www/build.json`), the phone's
+    remote is from that build, the link is clear and no round runs. If the phone's screen goes off or its
+    remote disconnects mid-round, the running tests are recorded as interrupted and re-run at the end.
+    However a round ends (or `round.abort`), the link is cleared and the phone idled.
 - `www/remote.html`: open once on the phone and tap Start (keeps the screen on); tests load inside it.
-  Its pill shows the round's progress.
+  Its pill shows the round's progress. It reports its build and whether its screen stays on as events.
 - `www/idle.html`: what the phone shows between rounds: the lab's red panda, posed by the round's state
   (`ui/idle.ts`, `ui/mood.ts`). `mise run mascot` (`tools/mascot-webp.ts`) makes its WebPs in
   `www/brand/redpanda/` from the PNGs in `~/Developer/phone-playback-lab-brand-archive/redpanda-lab`.
@@ -74,8 +80,10 @@ not endorse this project.
 - `ui/`: page code. `measure.ts` times startup and jumps from the compositor's frame times (also as
   User Timing measures), `report.ts` shows results on the page and sends them as events,
   `round.ts` folds events into a round's state (pill, live page and results share it).
-- `tools/run.ts`: runs pages on the phone in order (up to 3 at once with `--concurrency`), announcing the plan and each test as events, and
-  writes `www/data/<name>.json` from the round's events; `www/compare/` charts it.
+- `tools/run.ts`: starts a round (`round.start`; up to 3 tests at once with `--concurrency`), prints the
+  preflight's refusals or follows it to the end; Ctrl-C aborts it. The server writes `runs/<name>.jsonl`
+  and `www/data/<name>.json` from the round's events; `www/compare/` charts it.
+- `tools/fake-remote.ts`: a stand-in for the phone's remote, for checking rounds without the phone.
 
 ## Loading ring and stats (Safari's player; not wired in yet)
 
@@ -119,7 +127,7 @@ Follow it at `/run/`; `tail -f runs/events.jsonl` shows every event.
 On Wi-Fi or cellular, `--concurrency N` (1 to 3) runs up to N tests at once: the remote stacks N
 frames so every video is on screen, and each test keeps its own id, events and 150 s timeout. Tests
 start in plan order, at least `--stagger` ms apart (default 8000: a Wi-Fi test's first picture and
-first jump are over by ~6 s), and a slot is refilled as its test ends (`tools/schedule.ts`).
+first jump are over by ~6 s), and a slot is refilled as its test ends (`server/schedule.ts`).
 `--sim` refuses N > 1: the simulated link caps each response, so tests at once would slow each other.
 
 Tests at once share the phone's radio and decoder, so check they don't change the numbers before

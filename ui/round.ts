@@ -5,7 +5,8 @@ import { median } from 'simple-statistics';
 import type { JumpEvent, LabEvent, StartupEvent } from './events.ts';
 import { DEFAULT_JUMPS } from './test-media.ts';
 
-type Status = 'waiting' | 'running' | 'done' | 'failed';
+// interrupted: cut short by the phone (test-interrupted); such a test leaves `tests` for `interrupted`.
+type Status = 'waiting' | 'running' | 'done' | 'failed' | 'interrupted';
 
 export interface TestState {
   test: string;
@@ -26,7 +27,10 @@ export interface TestState {
 export interface RoundState {
   round: string;
   label: string;
+  // The tests that count, in run order; a re-queued test's retry is at the end.
   tests: TestState[];
+  // Tests the phone cut short (screen off, connection lost): kept for the record, not counted.
+  interrupted: TestState[];
 }
 
 // One measurement point of a test: its startup or one jump, made or still expected.
@@ -83,28 +87,39 @@ function apply(t: TestState, e: Timed): void {
   }
 }
 
+const waiting = (test: string, page: string, label: string): TestState => ({
+  test,
+  page,
+  label,
+  status: 'waiting',
+  startedAt: null,
+  endedAt: null,
+  startup: null,
+  jumps: [],
+  stepAt: {},
+  reason: null,
+});
+
 // The round after one more event. A plan starts a new round; events for tests outside it are ignored.
+// An interrupted test moves out of `tests`, and its retry joins the end of them.
 export function reduce(state: RoundState | null, e: Timed): RoundState | null {
   if (e.type === 'plan')
     return {
       round: e.round,
       label: e.label,
-      tests: e.tests.map(({ test, page, label }) => ({
-        test,
-        page,
-        label,
-        status: 'waiting',
-        startedAt: null,
-        endedAt: null,
-        startup: null,
-        jumps: [],
-        stepAt: {},
-        reason: null,
-      })),
+      tests: e.tests.map(({ test, page, label }) => waiting(test, page, label)),
+      interrupted: [],
     };
-  if (!state || e.type === 'debug' || e.type === 'request') return state;
-  const t = state.tests.find((x) => x.test === e.test);
-  if (t) apply(t, e);
+  if (!state || !('test' in e) || e.test === undefined) return state;
+  const i = state.tests.findIndex((x) => x.test === e.test);
+  const t = state.tests[i];
+  if (!t) return state;
+  if (e.type !== 'test-interrupted') apply(t, e);
+  else if (!finished(t)) {
+    state.tests.splice(i, 1);
+    state.interrupted.push({ ...t, status: 'interrupted', reason: e.reason, endedAt: e.at ?? null });
+    state.tests.push(waiting(e.retry, t.page, t.label));
+  }
   return state;
 }
 

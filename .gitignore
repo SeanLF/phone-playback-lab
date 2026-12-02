@@ -29,6 +29,7 @@ www/run/run.js
 www/data/
 # Build outputs (rolldown.config.ts)
 www/remote.js
+www/build.json
 www/idle.js
 www/sws/page.js
 www/swhold/page.js

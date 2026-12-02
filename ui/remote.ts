@@ -1,12 +1,14 @@
 // The phone's test remote: stays the top page so the wake lock and the event streams survive each
 // test; tests load in iframes, one per slot (ui/slots.ts), stacked so every video is on screen. The
 // status pill shows the round's progress (from the lab's event stream) with a ring, or the running
-// test's title when no round is planned.
+// test's title when no round is planned. It tells the Mac its state as events: its build (page) each
+// time its control stream opens, and whether its screen stays on (screen) whenever that changes; the
+// Mac's preflight and round runner go by them (server/preflight.ts, server/runner.ts).
 import { $ } from './dom.ts';
 import type { Stored } from './events.ts';
 import { pill } from './pill.ts';
 import { finished, type RoundState, reduce } from './round.ts';
-import { debug } from './send.ts';
+import { debug, send } from './send.ts';
 import { type Go, placement } from './slots.ts';
 
 const bar = $('#bar');
@@ -26,6 +28,9 @@ function layout(of: number): void {
     frames.push(f);
   }
 }
+// The commit these pages were built from (rolldown.config.ts).
+declare const LAB_BUILD: string;
+const id = new URLSearchParams(location.search).get('id') ?? (/iPhone/.test(navigator.userAgent) ? 'phone' : 'mac');
 const beacon = (line: string) => debug('remote', line);
 const status = (state: 'idle' | 'connected' | 'running' | 'done' | 'error', text: string) => {
   bar.dataset['state'] = state;
@@ -66,24 +71,29 @@ function showProgress(): boolean {
 }
 
 let lock: WakeLockSentinel | null = null;
+const screen = () =>
+  document.visibilityState === 'hidden' ? 'hidden' : lock && !lock.released ? 'awake' : 'unguarded';
+const tellScreen = () => send({ type: 'screen', phone: id, state: screen() });
 async function wake(): Promise<void> {
   try {
     lock = await navigator.wakeLock.request('screen');
     status('connected', 'Connected · screen stays on');
     lock.addEventListener('release', () => {
       status('error', 'Screen may lock: wake lock released');
-      beacon(`wake lock released, visibility=${document.visibilityState}`);
+      tellScreen();
     });
   } catch {
-    // Safari grants the lock without a tap; the Start button is only the fallback if it ever refuses.
-    status('error', 'No wake lock: tap Start, or set Auto-Lock to Never');
+    // Safari may refuse the lock without a tap (it did after a reload); then a round waits for Start.
+    status('error', 'No wake lock: tap Start');
     $('#arm').hidden = false;
   }
-  beacon(`wake lock ${lock ? 'on' : 'failed'}`);
+  tellScreen();
 }
+// Back in front without its lock, the page reports once wake() settles: a separate 'unguarded' beacon
+// sent first could land after the 'awake' one and leave the Mac thinking the screen may lock.
 document.addEventListener('visibilitychange', () => {
-  beacon(`visibility ${document.visibilityState}`);
   if (document.visibilityState === 'visible' && lock?.released !== false) void wake();
+  else tellScreen();
 });
 $('#arm button').addEventListener('click', () => {
   $('#arm').hidden = true;
@@ -96,7 +106,6 @@ const sameOrigin = (path: string): string => {
   if (t.origin !== location.origin) throw new Error('cross-origin go refused');
   return t.href;
 };
-const id = new URLSearchParams(location.search).get('id') ?? (/iPhone/.test(navigator.userAgent) ? 'phone' : 'mac');
 document.title = `Test remote: ${id}`;
 const control = new EventSource(`ctl/events?page=remote&id=${id}`);
 control.addEventListener('message', (e: MessageEvent<string>) => {
@@ -123,6 +132,8 @@ control.addEventListener('message', (e: MessageEvent<string>) => {
 });
 control.addEventListener('error', () => status('error', 'Disconnected from the Mac, retrying…'));
 control.addEventListener('open', () => {
+  send({ type: 'page', phone: id, build: LAB_BUILD });
+  tellScreen();
   if (!showProgress() && bar.dataset['state'] !== 'running') status('connected', 'Connected');
 });
 

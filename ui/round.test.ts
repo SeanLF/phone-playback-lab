@@ -78,3 +78,36 @@ describe('summary', () => {
     expect(t && summary(t)).toMatchObject({ typicalJump: 4700, slowestJump: 9000, failed: 1 });
   });
 });
+
+describe('an interrupted test', () => {
+  it('leaves the counted tests with its record kept; its retry runs at the end; its late events are ignored', () => {
+    const r = fold([
+      plan,
+      { type: 'test-start', test: 'a' },
+      jump('a', 1),
+      { type: 'test-interrupted', test: 'a', reason: 'screen off', retry: 'a2' },
+      jump('a', 2),
+      { type: 'test-start', test: 'b' },
+      { type: 'test-done', test: 'b' },
+    ]);
+    expect(r?.tests.map((t) => [t.test, t.status])).toEqual([
+      ['b', 'done'],
+      ['a2', 'waiting'],
+    ]);
+    expect(r?.tests[1]).toMatchObject({ page: 'a', label: 'A', jumps: [] });
+    expect(r?.interrupted).toMatchObject([{ test: 'a', status: 'interrupted', reason: 'screen off' }]);
+    expect(r?.interrupted[0]?.jumps).toHaveLength(1);
+    expect(r && progress(r)).toMatchObject({ total: 2, ended: false });
+  });
+
+  it('is not interrupted once it has finished', () => {
+    const r = fold([
+      plan,
+      { type: 'test-start', test: 'a' },
+      { type: 'test-done', test: 'a' },
+      { type: 'test-interrupted', test: 'a', reason: 'screen off', retry: 'a2' },
+    ]);
+    expect(r?.tests.map((t) => t.test)).toEqual(['a', 'b']);
+    expect(r?.interrupted).toEqual([]);
+  });
+});

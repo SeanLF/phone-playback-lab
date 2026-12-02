@@ -1,6 +1,7 @@
 // Builds every browser script from TypeScript into www/ (git-ignored outputs).
 // Pages are ES modules; Service Workers are classic scripts (IIFE) at fixed paths.
-import { cpSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { cpSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin, type RolldownOptions } from 'rolldown';
 
@@ -20,6 +21,18 @@ const copyVendor: Plugin = {
   },
 };
 
+// What the pages are built from: HEAD, '+dirty' when the page sources have uncommitted changes. The
+// remote reports it (LAB_BUILD) and www/build.json records it, so the server's preflight can refuse a
+// round on pages that aren't HEAD's (server/preflight.ts).
+const git = (...args: string[]) => execFileSync('git', args, { cwd: at('.'), encoding: 'utf8' }).trim();
+const BUILD = `${git('rev-parse', 'HEAD')}${git('status', '--porcelain', '--', 'ui', 'spikes', 'rolldown.config.ts') ? '+dirty' : ''}`;
+const stamp: Plugin = {
+  name: 'build-stamp',
+  writeBundle() {
+    writeFileSync(at('www/build.json'), `${JSON.stringify({ build: BUILD })}\n`);
+  },
+};
+
 const page = (
   input: Record<string, string>,
   dir: string,
@@ -29,6 +42,7 @@ const page = (
   input,
   plugins,
   resolve: { alias },
+  transform: { define: { LAB_BUILD: JSON.stringify(BUILD) } },
   platform: 'browser',
   output: {
     dir,
@@ -46,7 +60,7 @@ const worker = (input: string, file: string): RolldownOptions => ({
 });
 
 export default defineConfig([
-  page({ remote: 'ui/remote.ts' }, 'www'),
+  page({ remote: 'ui/remote.ts' }, 'www', {}, [stamp]),
   // its own build, so the code it shares with the remote stays inside each script, not a chunk in www/
   page({ idle: 'ui/idle.ts' }, 'www'),
   page({ page: 'ui/sws.ts' }, 'www/sws'),

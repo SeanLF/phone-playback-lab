@@ -4,11 +4,14 @@
 import * as v from 'valibot';
 
 // Test, round and arm ids end up in URLs, file names and labels: plain identifiers only.
-const Id = v.pipe(v.string(), v.regex(/^[\w.-]{1,64}$/));
-const Text = v.pipe(v.string(), v.maxLength(300));
+export const Id = v.pipe(v.string(), v.regex(/^[\w.-]{1,64}$/));
+export const Text = v.pipe(v.string(), v.maxLength(300));
 const Ms = v.pipe(v.number(), v.finite());
 // Which clock timed a frame: the compositor's presentation time, or the frame callback's own time.
 const Clock = v.picklist(['presented', 'callback']);
+
+// A build of the pages: the commit rolldown.config.ts built them from, '+dirty' with uncommitted page sources.
+const Build = v.pipe(v.string(), v.regex(/^[0-9a-f]{40}(\+dirty)?$/));
 
 const PlannedTest = v.object({ test: Id, page: v.pipe(v.string(), v.maxLength(500)), label: Text });
 
@@ -52,6 +55,17 @@ export const LabEvent = v.variant('type', [
     wasPaused: v.boolean(),
     dropped: v.pipe(v.number(), v.integer()),
   }),
+  // The server's runner (server/runner.ts): a running test cut short because the phone's screen went off or
+  // its remote lost its connection. Not a result: `retry` runs the same page again at the end of the round.
+  v.object({ type: v.literal('test-interrupted'), test: Id, reason: Text, retry: Id }),
+  // The phone's remote (ui/remote.ts): whether its screen stays on. awake: visible, with a screen wake
+  // lock; unguarded: visible without one, so Auto-Lock may turn the screen off; hidden: locked, or
+  // another app in front.
+  v.object({ type: v.literal('screen'), phone: Id, state: v.picklist(['awake', 'unguarded', 'hidden']) }),
+  // The phone's remote, each time its control stream opens: the build its own script came from.
+  v.object({ type: v.literal('page'), phone: Id, build: Build }),
+  // The server (server/phones.ts): a phone's control stream opened, or its last one closed.
+  v.object({ type: v.literal('connection'), phone: Id, state: v.picklist(['open', 'closed']) }),
   // The page finished every jump.
   v.object({ type: v.literal('test-done'), test: Id }),
   // The page threw, or tools/run.ts gave up waiting for it. Jumps it never made count as failed.
