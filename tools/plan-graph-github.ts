@@ -40,6 +40,7 @@ interface GitHubIssue extends ID {
   title: string;
   state: Issue['state'];
   isPinned: boolean;
+  viewerDidAuthor: boolean;
   blockedBy: Connection<ID>;
 }
 
@@ -52,7 +53,7 @@ export function readIssues() {
         repository(owner: $owner, name: $name) {
           id
           issues(first: 100, after: $cursor) {
-            nodes { id number title state isPinned blockedBy(first: 100) { ${blockerFields} } }
+            nodes { id number title state isPinned viewerDidAuthor blockedBy(first: 100) { ${blockerFields} } }
             ${pageInfo}
           }
         }
@@ -155,8 +156,10 @@ export function setWave(projectId: string, itemId: string, fieldId: string, opti
   );
 }
 
+// Only a Plan issue this account opened: the repo is public, so anyone can open an issue titled "Plan",
+// and the tool rewrites and pins the one it finds.
 export function findPlan(issues: readonly GitHubIssue[]) {
-  const plans = issues.filter(({ title }) => title === planTitle);
+  const plans = issues.filter(({ title, viewerDidAuthor }) => title === planTitle && viewerDidAuthor);
   const pinned = plans.filter(({ isPinned }) => isPinned);
   const candidates = pinned.length ? pinned : plans.filter(({ state }) => state === 'OPEN');
   if (candidates.length > 1) throw new Error('Multiple candidate issues titled Plan');

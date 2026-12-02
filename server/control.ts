@@ -36,10 +36,15 @@ const LinkInput = v.object({
   slowPct: LinkValue(100),
   bwKbps: LinkValue(10_000_000),
 });
+const RESERVED_NAMES = new Set(['events', 'latest', 'requests']);
 const Checks = v.picklist(['phone', 'awake', 'build', 'page', 'link', 'round']);
 const RoundInput = v.pipe(
   v.object({
-    name: Id,
+    // Not a name the lab writes itself: a round's results go to runs/<name>.jsonl and www/data/<name>.json.
+    name: v.pipe(
+      Id,
+      v.check((n) => !RESERVED_NAMES.has(n), 'That name is used by the lab itself: pick another.'),
+    ),
     label: v.optional(Text),
     pages: v.pipe(v.array(Page), v.minLength(1)),
     sim: v.optional(v.boolean(), false),

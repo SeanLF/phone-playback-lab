@@ -53,6 +53,14 @@ describe('preflight', () => {
     expect(await refused(l)).toEqual(['page']);
   });
 
+  it('refuses a round name the lab writes itself', async () => {
+    const l = await start();
+    await l.phone();
+    for (const name of ['events', 'latest', 'requests']) {
+      const [error] = await safe(l.ctl.round.start({ name, pages: ['sws/index.html?fake=200'] }));
+      expect(error).not.toBeNull();
+    }
+  });
   it('refuses while the bad link is on', async () => {
     const l = await start();
     await l.phone();

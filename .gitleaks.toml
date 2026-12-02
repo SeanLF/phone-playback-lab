@@ -7,6 +7,7 @@ description = "Not source"
 paths = [
   '''(^|/)node_modules/''',
   '''(^|/)\.git/''',
+  '''^\.claude/worktrees/''',
   '''\.(mkv|mka|mp4|m4a|mp3|webm|m4s|ts\.seg)$''',
   '''^www/media/''',
   '''^runs/''',
