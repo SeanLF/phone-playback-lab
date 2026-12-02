@@ -34,6 +34,7 @@ www/remote.js
 www/build.json
 www/idle.js
 www/sws/page.js
+www/sws/test.js
 www/swhold/page.js
 www/swhold/sw.js
 www/psvm/*.js

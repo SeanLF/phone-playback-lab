@@ -14,9 +14,6 @@ import { fmtClock, fmtMs } from './format.ts';
 import type { Reporter } from './measure.ts';
 import { send } from './send.ts';
 
-// The test id tools/run.ts gave this page (?r=), so the Mac never mistakes a dying page's events for
-// this run's; '-' when the page was opened by hand.
-const TEST = new URLSearchParams(location.search).get('r') || '-';
 // The page sources this page was built from (rolldown.config.ts); sent first, so the Mac can tell a
 // stale page (an old build, or one Safari kept in its cache) from the round's.
 declare const LAB_BUILD: string;
@@ -28,6 +25,10 @@ export interface Report extends Reporter {
   done(): void;
   // The test can't go on; jumps not yet made count as failed, with this reason.
   fail(reason: string): void;
+  // The test is gone from the screen (the remote unmounted it): from now on the report sends and shows
+  // nothing, as a page replaced by the next one would, and a result reported to it throws, so the test's
+  // measure() stops at its next step instead of marking jumps beside the next test in the same document.
+  close(): void;
 }
 
 // A reported step: ms < 0 means no picture.
@@ -43,8 +44,18 @@ const tile = (label: string, ms: number | null, over: boolean) =>
 const bar = (ms: number, max: number) =>
   html`<span class="bar" aria-hidden="true" style=${styleMap(ms >= 0 ? { '--w': `${Math.max(2, (ms / max) * 100)}%` } : {})}></span>`;
 
-export function createReport(seeks: number[], main: HTMLElement = $('main')): Report {
-  send({ type: 'test-build', test: TEST, build: LAB_BUILD });
+// test: the test id the runner gave the page (?r=), so the Mac never mistakes a dying page's events for
+// this run's; '-' when the page was opened by hand.
+export function createReport(seeks: number[], test: string, main: HTMLElement = $('main')): Report {
+  const TEST = test || '-';
+  // Timing marks from before this report belong to an earlier test in the same document (ui/remote.ts
+  // runs tests without an iframe one after another).
+  const since = performance.now();
+  let closed = false;
+  const post = (event: LabEvent) => {
+    if (!closed) send(event);
+  };
+  post({ type: 'test-build', test: TEST, build: LAB_BUILD });
   let targets = seeks;
   // Index 0 is the first picture, i the i-th jump.
   const results: Result[] = [];
@@ -114,12 +125,13 @@ export function createReport(seeks: number[], main: HTMLElement = $('main')): Re
   // Each timer's start also goes to the Mac, so its live clock counts from the same moment.
   const started = (step: 'load' | 'jump', at: number, jump?: number) => {
     const agoMs = Math.max(0, Math.round(performance.now() - at));
-    send(
+    post(
       jump ? { type: 'step-start', test: TEST, step, jump, agoMs } : { type: 'step-start', test: TEST, step, agoMs },
     );
   };
-  new PerformanceObserver((list) => {
+  const marks = new PerformanceObserver((list) => {
     for (const m of list.getEntries()) {
+      if (m.startTime < since) continue;
       const j = /^jump (\d+)$/.exec(m.name);
       if (m.name === 'load') {
         begin(0, m.startTime);
@@ -129,7 +141,8 @@ export function createReport(seeks: number[], main: HTMLElement = $('main')): Re
         started('jump', m.startTime, Number(j[1]));
       }
     }
-  }).observe({ type: 'mark', buffered: true });
+  });
+  marks.observe({ type: 'mark', buffered: true });
 
   const result = (i: number, ms: number, note = '') => {
     results[i] = { ms, note };
@@ -139,9 +152,13 @@ export function createReport(seeks: number[], main: HTMLElement = $('main')): Re
     }
   };
   const emit = (event: LabEvent, line: string) => {
+    if (closed) return;
     lines.push(line);
     draw();
-    send(event);
+    post(event);
+  };
+  const stopped = () => {
+    if (closed) throw new Error('The test was stopped.');
   };
   const finish = (e: NonNullable<typeof end>) => {
     end = e;
@@ -162,7 +179,14 @@ export function createReport(seeks: number[], main: HTMLElement = $('main')): Re
       finish({ ok: false, reason: text });
       emit({ type: 'test-failed', test: TEST, reason: text }, `Failed: ${text}`);
     },
+    close() {
+      closed = true;
+      active = null;
+      stopClock();
+      marks.disconnect();
+    },
     start(e) {
+      stopped();
       targets = e.jumps;
       result(0, e.firstFrameMs ?? -1);
       emit(
@@ -171,6 +195,7 @@ export function createReport(seeks: number[], main: HTMLElement = $('main')): Re
       );
     },
     seek(e) {
+      stopped();
       const ms = e.ms ?? -1;
       result(results.length, ms, Math.abs(e.landed - e.to) > 1 ? `Landed at ${fmtClock(e.landed)}` : '');
       emit(

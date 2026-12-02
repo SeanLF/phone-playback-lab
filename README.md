@@ -73,7 +73,8 @@ not endorse this project.
     a test whose page is from another build than the round's fails as stale. If the phone's screen goes off or its
     remote disconnects mid-round, the running tests are recorded as interrupted and re-run at the end.
     However a round ends (or `round.abort`), the link is cleared and the phone idled.
-- `www/remote.html`: open once on the phone and tap Start (keeps the screen on); tests load inside it.
+- `www/remote.html`: open once on the phone and tap Start (keeps the screen on); tests load inside it. Open it
+  at `/sws/remote.html` to run tests without an iframe too (`frame=0` in a test page's URL; `mise run frameless`).
   Its pill shows the round's progress. It reports its own hash and whether its screen stays on as events.
 - `www/idle.html`: what the phone shows between rounds: the lab's red panda, posed by the round's state
   (`ui/idle.ts`, `ui/mood.ts`). `mise run mascot` (`tools/mascot-webp.ts`) makes its WebPs in

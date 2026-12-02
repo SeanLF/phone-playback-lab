@@ -49,6 +49,11 @@ description = "Check WebKit light/dark switches and the remote's reload in scree
 depends = ["build"]
 run = ["pnpm exec playwright install webkit", "pnpm run check:appearance"]
 
+[tasks.frameless]
+description = "Run one test without an iframe in headless WebKit; check its video goes through the Service Worker"
+depends = ["build"]
+run = "node tools/check-frameless.ts"
+
 [tasks.tidy]
 description = "Prune stale worktree records; report duplicate dependency versions"
 run = ["git worktree prune", "pnpm dedupe --check"]

@@ -1,10 +1,10 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
-    "ui/{sws,psvm,remote,idle,swhold,compare,run,results,stats-demo}.ts",
+    "ui/{sws,sws-page,psvm,remote,idle,swhold,compare,run,results,stats-demo}.ts",
     "spikes/*/sw.ts",
     "serve.ts",
-    "tools/{run,ctl,mascot-webp,fake-remote,media,bad-link-fixture,plan-graph,results-import}.ts"
+    "tools/{run,ctl,check-frameless,mascot-webp,fake-remote,media,bad-link-fixture,plan-graph,results-import}.ts"
   ],
   "project": ["ui/**/*.ts", "server/**/*.ts", "spikes/**/*.ts", "tools/**/*.ts", "*.ts"],
   "ignoreBinaries": ["mise", "tailscale", "sips", "cwebp", "ffmpeg", "ffprobe"],

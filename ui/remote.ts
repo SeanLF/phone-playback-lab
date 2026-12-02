@@ -1,7 +1,10 @@
 // The phone's test remote: stays the top page so the wake lock and the event streams survive each
 // test; tests load in iframes, one per slot (ui/slots.ts), stacked so every video is on screen. The
 // status pill shows the round's progress (from the lab's event stream) with a ring, or the running
-// test's title when no round is planned. It tells the Mac its state as events: the hash of its own
+// test's title when no round is planned. A test asked for with frame=0 runs in this document instead, with
+// no iframe (ui/slots.ts, #34): its module is imported fresh, mounted in #solo and unmounted before whatever
+// comes next. Served at /remote.html and at /sws/remote.html, inside the Service Worker's scope, which those
+// tests need; so every URL here is absolute. It tells the Mac its state as events: the hash of its own
 // built files (remote) each time its control stream opens, and whether its screen stays on (screen)
 // whenever that changes; the Mac's preflight and round runner go by them (server/preflight.ts,
 // server/runner.ts).
@@ -10,12 +13,15 @@ import type { Stored } from './events.ts';
 import { pill } from './pill.ts';
 import { finished, type RoundState, reduce } from './round.ts';
 import { debug, send } from './send.ts';
-import { type Go, placement } from './slots.ts';
+import { type Go, mount, placement } from './slots.ts';
+import type * as Sws from './sws.ts';
 
 const bar = $('#bar');
 const msg = $('#msg');
 const ring = $('#ring');
 const frame = $<HTMLIFrameElement>('#f');
+const framesBox = $('#frames');
+const solo = $('#solo');
 const firstFrame = new Promise<void>((resolve) => {
   function loaded() {
     const doc = frame.contentDocument;
@@ -127,13 +133,45 @@ $('#arm button').addEventListener('click', () => {
 });
 const firstWake = wake();
 
-const sameOrigin = (path: string): string => {
-  const t = new URL(path, location.href);
+// A go message's page, relative to the site's root (the remote may be at /sws/remote.html).
+const sameOrigin = (path: string): URL => {
+  const t = new URL(path, `${location.origin}/`);
   if (t.origin !== location.origin) throw new Error('cross-origin go refused');
-  return t.href;
+  return t;
 };
+
+// The test running in this document, if any.
+let solitary: Sws.TestRun | null = null;
+let mounts = 0;
+function unmount(): void {
+  solitary?.stop();
+  solitary = null;
+  solo.replaceChildren();
+  solo.hidden = true;
+  framesBox.hidden = false;
+}
+// Runs a test page's module here: the frames are emptied (their pages unload, their video stops) and hidden.
+async function frameless(page: URL, module: string): Promise<void> {
+  layout(1);
+  frame.src = 'about:blank';
+  framesBox.hidden = true;
+  solo.hidden = false;
+  const main = solo.appendChild(document.createElement('main'));
+  const test = page.searchParams.get('r');
+  try {
+    // A new URL each time, so the module and everything it imports run afresh, as in a newly loaded page.
+    const m = (await import(`${module}?mount=${++mounts}`)) as typeof Sws;
+    // Another page came meanwhile.
+    if (!main.isConnected) return;
+    solitary = m.run(main, page.searchParams, true);
+    if (!round) status('running', solitary.title);
+  } catch (e) {
+    if (test && main.isConnected)
+      send({ type: 'test-failed', test, reason: `Its module didn't load: ${String(e)}`.slice(0, 300) });
+  }
+}
 document.title = `Test remote: ${id}`;
-const control = new EventSource(`ctl/events?page=remote&id=${id}`);
+const control = new EventSource(`/ctl/events?page=remote&id=${id}`);
 control.addEventListener('message', (e: MessageEvent<string>) => {
   const msg = JSON.parse(e.data) as Partial<Go>;
   const { go } = msg;
@@ -150,10 +188,24 @@ control.addEventListener('message', (e: MessageEvent<string>) => {
     clearTimeout(readyTimer);
     delete bar.dataset['progress'];
   }
+  const page = sameOrigin(go);
+  const how = mount(go, at, location.pathname);
+  unmount();
+  if (how.kind === 'refused') {
+    const test = page.searchParams.get('r');
+    if (test) send({ type: 'test-failed', test, reason: how.why });
+    beacon(`refused ${go}: ${how.why}`);
+    return;
+  }
+  if (!showProgress()) status('running', 'Loading test…');
+  if (how.kind === 'frameless') {
+    void frameless(page, how.module);
+    beacon(`go ${go} without an iframe`);
+    return;
+  }
   layout(at.of);
   const target = frames[at.slot];
-  if (target) target.src = sameOrigin(go);
-  if (!showProgress()) status('running', 'Loading test…');
+  if (target) target.src = page.href;
   beacon(at.of > 1 ? `go ${go} slot ${at.slot + 1} of ${at.of}` : `go ${go}`);
 });
 control.addEventListener('error', () => status('error', 'Disconnected from the Mac, retrying…'));
@@ -164,7 +216,7 @@ control.addEventListener('open', () => {
 });
 
 // The round's progress; on reconnect the server replays the round from its plan, so this rebuilds.
-const lab = new EventSource('events');
+const lab = new EventSource('/events');
 lab.addEventListener('message', (e: MessageEvent<string>) => {
   round = reduce(round, JSON.parse(e.data) as Stored);
   showProgress();

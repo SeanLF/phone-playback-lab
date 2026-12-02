@@ -56,8 +56,12 @@ export async function start(o: Partial<LabOptions> & { stamp?: Stamp | null } = 
   });
   const url = `http://127.0.0.1:${port}`;
   const ctl = control(port);
-  // The fake remote; its shell and its test pages' build are www/build.json's unless given.
-  const phone = (screen: 'awake' | 'unguarded' | 'hidden' = 'awake', o: { shell?: string; pages?: string } = {}) =>
+  // The fake remote; its shell and its test pages' build are www/build.json's unless given, at path (default
+  // /remote.html).
+  const phone = (
+    screen: 'awake' | 'unguarded' | 'hidden' = 'awake',
+    o: { shell?: string; pages?: string; path?: string } = {},
+  ) =>
     fakeRemote(url, { screen, ...o }).then((f) => {
       stops.push(f.close);
       return f;

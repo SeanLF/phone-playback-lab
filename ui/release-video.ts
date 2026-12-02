@@ -7,10 +7,3 @@ export function releaseVideo(v: HTMLVideoElement): void {
   v.removeAttribute('src');
   v.load();
 }
-
-// Release on test end and, in case the shell navigates away first, when the page is hidden.
-export function releaseOnExit(v: HTMLVideoElement): () => void {
-  const release = () => releaseVideo(v);
-  addEventListener('pagehide', release, { once: true });
-  return release;
-}

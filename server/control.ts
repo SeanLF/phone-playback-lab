@@ -1,7 +1,8 @@
 // The lab's control plane: an oRPC router (Valibot schemas) on the Hono app, at /ctl/rpc. tools/run.ts
 // and tools/ctl.ts call it with a typed client (ControlClient).
 //   phone.status   every phone's state: connected, screen, hash of its remote's own files (shell)
-//   phone.go       loads a page on a phone, into one slot of `of` (ui/slots.ts); not during a round
+//   phone.go       loads a page on a phone, into one slot of `of`, or with frame=0 into the remote's own
+//                  document (ui/slots.ts); not during a round
 //   phone.reload   reloads a phone's remote
 //   link.get/set/clear   the simulated bad link; keys left out of set go back to 0; set and clear
 //                  not during a round
@@ -20,7 +21,7 @@ import { Hono } from 'hono';
 import * as v from 'valibot';
 import { pageLabel } from '../ui/arms.ts';
 import { Id, Text } from '../ui/events.ts';
-import { MAX_SLOTS, placement } from '../ui/slots.ts';
+import { isFrameless, MAX_SLOTS, placement } from '../ui/slots.ts';
 import type { Link } from './files.ts';
 import type { Phones } from './phones.ts';
 import type { Runner } from './runner.ts';
@@ -60,6 +61,11 @@ const RoundInput = v.pipe(
   }),
   // The simulated link caps each response, so tests at once would slow each other down there and not on a real link.
   v.check((r) => !(r.sim && r.concurrency > 1), 'A sim round runs one test at a time.'),
+  // A test without an iframe runs in the remote's own document, alone (ui/slots.ts).
+  v.check(
+    (r) => r.concurrency === 1 || !r.pages.some(isFrameless),
+    'A round with tests without an iframe (frame=0) runs one test at a time.',
+  ),
   v.check((r) => r.sim !== (r.link !== undefined), 'Name the link: sim, or link wifi or cellular (not both).'),
 );
 

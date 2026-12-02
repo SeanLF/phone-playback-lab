@@ -7,7 +7,7 @@ import { askedJumps, DEFAULT_JUMPS, DEFAULT_SRC } from './test-media.ts';
 
 const q = new URLSearchParams(location.search);
 const seeks = askedJumps(q);
-const report = createReport(seeks ?? DEFAULT_JUMPS);
+const report = createReport(seeks ?? DEFAULT_JUMPS, q.get('r') ?? '');
 const log = report.log;
 const v = document.getElementById('v') as HTMLVideoElement;
 const status = attachPlayerStatus(v);

@@ -85,7 +85,10 @@ export default defineConfig([
   page({ remote: 'ui/remote.ts' }, 'www', {}, [stamp]),
   // its own build, so the code it shares with the remote stays inside each script, not a chunk in www/
   page({ idle: 'ui/idle.ts' }, 'www'),
-  page({ page: 'ui/sws.ts' }, 'www/sws'),
+  page({ page: 'ui/sws-page.ts' }, 'www/sws'),
+  // ui/sws.ts alone, for the remote to import and run without an iframe (ui/slots.ts): a build of its own, so
+  // each import of it gets a fresh copy of every module, as a page in an iframe does.
+  page({ test: 'ui/sws.ts' }, 'www/sws'),
   page({ page: 'ui/swhold.ts' }, 'www/swhold'),
   page({ compare: 'ui/compare.ts' }, 'www/compare'),
   page({ run: 'ui/run.ts' }, 'www/run'),

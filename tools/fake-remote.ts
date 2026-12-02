@@ -6,11 +6,14 @@
 // test page's build (pages: HASH stands for a stale page). A page's fake=
 // query says what the test does: fake=12000 makes a startup and five jumps over 12 s then test-done;
 // fake=fail sends test-failed after 3 s; fake=hang sends nothing past its build (the runner times it out). Loading a
-// page into a slot unloads what was there, as an iframe does: its pending events are dropped. Prints
+// page into a slot unloads what was there, as an iframe does: its pending events are dropped. A page asked
+// for with frame=0 runs "without an iframe" by the remote's own rule (ui/slots.ts mount): refused with a
+// test-failed, as the remote does, unless the fake remote is at /sws/remote.html (path) and alone; else
+// run alone, its arm marked -frameless, and unmounted by whatever comes next. Prints
 // every control message, and flags a test loaded over one still running. Tests use fakeRemote().
 import { parseArgs } from 'node:util';
 import type { LabEvent } from '../ui/events.ts';
-import { type Go, placement } from '../ui/slots.ts';
+import { type Go, mount, type Placement, placement } from '../ui/slots.ts';
 
 type Screen = Extract<LabEvent, { type: 'screen' }>['state'];
 
@@ -22,6 +25,8 @@ export interface FakeRemoteOptions {
   // load, as a fresh page would be).
   shell?: string;
   pages?: string;
+  // Where the remote page is (default /remote.html; /sws/remote.html can run tests without an iframe).
+  path?: string;
   screen?: Screen;
   log?: (line: string) => void;
 }
@@ -59,6 +64,7 @@ export async function fakeRemote(server: string, o: FakeRemoteOptions): Promise<
     test: string | null;
     timers: NodeJS.Timeout[];
     over: boolean;
+    frameless: boolean;
   }
   const shown = new Map<number, Shown>();
   const unload = (slot: number) => {
@@ -88,7 +94,7 @@ export async function fakeRemote(server: string, o: FakeRemoteOptions): Promise<
     const total = Number(fake) || 10_000;
     const step = total / (JUMPS.length + 1);
     later(0, { type: 'step-start', test, step: 'load' });
-    const arm = 'fake';
+    const arm = state.frameless ? 'fake-frameless' : 'fake';
     later(step, { type: 'startup', test, arm, firstFrameMs: 400, clock: 'presented', duration: 1800, jumps: JUMPS });
     JUMPS.forEach((to, i) => {
       const jump = { type: 'jump', test, arm, to, ms: 500, advanceMs: 600, landed: to, stalled: false } as const;
@@ -115,17 +121,29 @@ export async function fakeRemote(server: string, o: FakeRemoteOptions): Promise<
       log(`BAD message ${JSON.stringify(msg)}`);
       return;
     }
-    const url = new URL(msg.go, 'http://x/');
+    go(msg.go, at);
+  }
+
+  // Shows a page placed `at` as the remote would: in a slot's frame, in its own document, or refused.
+  function go(page: string, at: Placement): void {
+    const url = new URL(page, 'http://x/');
     const test = url.searchParams.get('r');
     const before = shown.get(at.slot);
     if (before?.test && !before.over && test) log(`OVERLAP: ${test} loaded over ${before.test}, still running`);
-    show(at, test, url.searchParams.get('fake') ?? '');
+    const how = mount(page, at, o.path ?? '/remote.html');
+    // Whatever comes next unmounts a test running without an iframe.
+    for (const [slot, was] of shown) if (was.frameless) unload(slot);
+    if (how.kind === 'refused') {
+      if (test) void emit({ type: 'test-failed', test, reason: how.why });
+      return;
+    }
+    show(at, test, url.searchParams.get('fake') ?? '', how.kind === 'frameless');
   }
 
   // Loads a page into a slot, unloading what was there and any slot past the layout.
-  function show(at: { slot: number; of: number }, test: string | null, fake: string): void {
+  function show(at: Placement, test: string | null, fake: string, frameless: boolean): void {
     for (const slot of [...shown.keys()]) if (slot === at.slot || slot >= at.of) unload(slot);
-    const state: Shown = { slot: at.slot, test, timers: [], over: false };
+    const state: Shown = { slot: at.slot, test, timers: [], over: false, frameless };
     shown.set(at.slot, state);
     if (test) void play(test, fake, state);
   }

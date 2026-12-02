@@ -123,12 +123,16 @@ function answer(path: string, size: number, method: string, header: string | und
   return { status, head, body, length };
 }
 
+// Paths that serve another file. The phone's remote also lives under /sws/, inside the Service Worker's scope,
+// so that it can run a test without an iframe (ui/slots.ts): the same page, two addresses.
+const ALIASES: Record<string, string> = { '/sws/remote.html': '/remote.html' };
+
 // record: where video requests' events go (none: not logged).
 export function fileRoutes(root: string, link: Link, record?: (e: LabEvent) => void): Hono {
   const app = new Hono();
   let requests = 0;
   app.on(['GET', 'HEAD'], '*', async (c) => {
-    const found = locate(root, c.req.path);
+    const found = locate(root, ALIASES[c.req.path] ?? c.req.path);
     if (typeof found === 'number') return c.body(null, found);
     const { path, size } = found;
     const video = isVideo(path);

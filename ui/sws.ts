@@ -2,54 +2,103 @@
 //   ?seg=N  target segment length (s)   ?ahead=N  build N segments ahead   ?bw=F  declare F × average bitrate
 //   ?exact=1  fetch only the clusters a segment lives in   ?stream=1  stream segment bodies, a fragment per keyframe
 //   ?tail=exact  read the file's index from where it starts, not the last 4 MiB
-import { armLabel } from './arms.ts';
-import { $ } from './dom.ts';
+// run() puts the test into a container and runs it: sws/index.html calls it for its own <main>
+// (ui/sws-page.ts), and the phone's remote calls it for a test asked for with frame=0, in its own document
+// instead of an iframe (#34), from this module built alone as sws/test.js.
+import { armLabel, swsArm } from './arms.ts';
 import { measure } from './measure.ts';
 import { traceMedia } from './media-trace.ts';
 import { attachPlayerStatus } from './player-status.ts';
-import { releaseOnExit } from './release-video.ts';
+import { releaseVideo } from './release-video.ts';
 import { createReport } from './report.ts';
 import { askedJumps, DEFAULT_JUMPS, DEFAULT_SRC } from './test-media.ts';
 
-const q = new URLSearchParams(location.search);
-const v = $<HTMLVideoElement>('#v');
-const seeks = askedJumps(q);
-const report = createReport(seeks ?? DEFAULT_JUMPS);
-const { log } = report;
-const status = attachPlayerStatus(v);
-traceMedia(v, log);
-// ?keep=1 leaves the player alive after the test, as before #29's fix, to compare.
-const release = q.get('keep') === '1' ? () => {} : releaseOnExit(v);
-const seg = Number(q.get('seg') ?? 2),
-  ahead = Number(q.get('ahead') ?? 0),
-  bw = q.get('bw'),
-  exact = q.get('exact') === '1',
-  stream = q.get('stream') === '1',
-  tail = q.get('tail') === 'exact';
-const variant = `sws${seg}${exact ? 'x' : ''}${tail ? 't' : ''}${stream ? 's' : ''}${ahead > 0 ? `a${ahead}` : ''}${bw ? `bw${bw}` : ''}`;
-document.title = `Prototype: ${armLabel(variant)}`;
-const arm = q.get('arm') ?? variant;
+export interface TestRun {
+  // The page's title, naming its variant.
+  title: string;
+  // Settles when the test has reported its end and freed its video.
+  ended: Promise<void>;
+  // Takes the test off the screen: it reports nothing more and its video's player is freed.
+  stop(): void;
+}
 
-try {
-  const reg = await navigator.serviceWorker.register('/sws/sw.js', { scope: '/sws/' });
-  await reg.update(); // pick up a rebuilt sw.js before measuring
-  if (!navigator.serviceWorker.controller) {
-    await new Promise((r) => navigator.serviceWorker.addEventListener('controllerchange', r, { once: true }));
-  }
-  v.addEventListener('error', () => report.fail(`video ${v.error?.code} ${v.error?.message}`));
-  const t0 = performance.now();
-  // ?fresh drops the Service Worker's cached session, so every run starts cold.
+// The video's address: the Service Worker's playlist for the file and the variant the query asks for. ?r (the
+// test id) rides on the worker's byte-range requests, for the Mac's request log; ?fresh drops the worker's
+// cached session, so every run starts cold.
+function playlist(q: URLSearchParams): string {
+  const seg = Number(q.get('seg') ?? 2),
+    ahead = Number(q.get('ahead') ?? 0),
+    bw = q.get('bw'),
+    r = q.get('r');
   const base = `/sws/v/${seg}/${encodeURIComponent(q.get('src') ?? DEFAULT_SRC)}/`;
-  // ?r (the test id) rides on the Service Worker's byte-range requests, for the Mac's request log.
-  const r = q.get('r');
-  const query = `ahead=${ahead}${exact ? '&exact=1' : ''}${tail ? '&tail=exact' : ''}${stream ? '&stream=1' : ''}${r ? `&r=${encodeURIComponent(r)}` : ''}&fresh=${Date.now()}`;
-  v.src = bw ? `${base}master.m3u8?bw=${bw}&${query}` : `${base}index.m3u8?${query}`;
-  v.play().catch((e: Error) => log(`play() ${e.name}`));
-  await measure(v, { arm, startT0: t0, seeks, log, report, nudge: q.has('nudge') });
-  report.done();
-} catch (e) {
-  status.fail(String(e));
-  report.fail(String(e));
-} finally {
-  release();
+  const query = new URLSearchParams({ ahead: String(ahead) });
+  if (q.get('exact') === '1') query.set('exact', '1');
+  if (q.get('tail') === 'exact') query.set('tail', 'exact');
+  if (q.get('stream') === '1') query.set('stream', '1');
+  if (r) query.set('r', r);
+  query.set('fresh', String(Date.now()));
+  return bw ? `${base}master.m3u8?bw=${bw}&${query}` : `${base}index.m3u8?${query}`;
+}
+
+// q: the test page's query. frameless: whether it runs in the remote's own document; its arm says so, so a
+// round keeps the two apart.
+export function run(main: HTMLElement, q: URLSearchParams, frameless = false): TestRun {
+  const variant = swsArm(q, frameless);
+  const title = `Prototype: ${armLabel(variant)}`;
+  const arm = q.get('arm') ?? variant;
+
+  const h1 = Object.assign(document.createElement('h1'), { className: 'sr', textContent: title });
+  const v = document.createElement('video');
+  const attributes = { 'aria-label': 'Test video', muted: '', playsinline: '', controls: '' };
+  for (const [k, value] of Object.entries(attributes)) v.setAttribute(k, value);
+  v.muted = true;
+  main.append(h1, v);
+
+  const seeks = askedJumps(q);
+  const report = createReport(seeks ?? DEFAULT_JUMPS, q.get('r') ?? '', main);
+  const { log } = report;
+  const status = attachPlayerStatus(v);
+  traceMedia(v, log);
+  // ?keep=1 leaves the player alive after the test, as before #29's fix, to compare.
+  const release = q.get('keep') === '1' ? () => {} : () => releaseVideo(v);
+  // measure() can't be cancelled, and a stopped test's would go on marking jumps in the remote's document
+  // beside the next test's. Stopped, its video is paused, so before its next jump it logs that it restarts
+  // the player: that log throws, and so do the report's results (ui/report.ts close), ending it there.
+  let stopped = false;
+  const measured = (line: string) => {
+    if (stopped) throw new Error('The test was stopped.');
+    log(line);
+  };
+
+  async function test(): Promise<void> {
+    try {
+      const reg = await navigator.serviceWorker.register('/sws/sw.js', { scope: '/sws/' });
+      await reg.update(); // pick up a rebuilt sw.js before measuring
+      if (!navigator.serviceWorker.controller) {
+        await new Promise((r) => navigator.serviceWorker.addEventListener('controllerchange', r, { once: true }));
+      }
+      v.addEventListener('error', () => report.fail(`video ${v.error?.code} ${v.error?.message}`));
+      const t0 = performance.now();
+      v.src = playlist(q);
+      v.play().catch((e: Error) => log(`play() ${e.name}`));
+      await measure(v, { arm, startT0: t0, seeks, log: measured, report, nudge: q.has('nudge') });
+      report.done();
+    } catch (e) {
+      status.fail(String(e));
+      report.fail(String(e));
+    } finally {
+      release();
+    }
+  }
+
+  return {
+    title,
+    ended: test(),
+    stop() {
+      stopped = true;
+      report.close();
+      v.pause();
+      release();
+    },
+  };
 }
