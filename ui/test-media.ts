@@ -3,9 +3,12 @@
 /** The default seek-test file, from `mise run media` (www/media/, served at /media/…). */
 export const DEFAULT_SRC = 'media/long-h264-eac3.mkv';
 
-/** The jump plan for a file of 28 min or more, in seconds. */
-export const DEFAULT_JUMPS = [600, 1200, 300, 1500, 900];
-const FULL_SEC = 28 * 60;
+/** Where the default plan jumps, as shares of the file's length: far forward, further, back near the start, near the end, the middle. */
+const JUMP_SHARES = [0.35, 0.7, 0.2, 0.9, 0.55];
+// A jump lands at least this far before the end, so it never asks for the last segment alone.
+const END_MARGIN_SEC = 10;
+// The default file's length (media/long-h264-eac3.mkv), for the placeholder plan below.
+const DEFAULT_SRC_SEC = 2218.667;
 
 /** `?seeks=` as numbers, or null when the URL doesn't give any. */
 export function askedJumps(q: URLSearchParams): number[] | null {
@@ -17,11 +20,14 @@ export function askedJumps(q: URLSearchParams): number[] | null {
 
 /**
  * The jumps to make in a file of `durationSec`: the ones asked for (those inside the file), else the default
- * plan, scaled down to the file's length when it is shorter than 28 min so the jumps keep their spread.
+ * shares of its length, kept END_MARGIN_SEC before the end when the file is long enough for that.
  */
 export function jumpTargets(durationSec: number, asked: number[] | null): number[] {
   if (!(durationSec > 0)) return [];
   if (asked) return asked.filter((t) => t < durationSec);
-  if (durationSec >= FULL_SEC) return DEFAULT_JUMPS;
-  return DEFAULT_JUMPS.map((t) => Math.floor((t * durationSec) / FULL_SEC));
+  const last = durationSec > 2 * END_MARGIN_SEC ? durationSec - END_MARGIN_SEC : durationSec;
+  return JUMP_SHARES.map((share) => Math.min(Math.floor(share * durationSec), Math.floor(last)));
 }
+
+/** The default file's plan: what pages show until a file's length names its own jumps. */
+export const DEFAULT_JUMPS = jumpTargets(DEFAULT_SRC_SEC, null);

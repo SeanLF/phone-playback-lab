@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { askedJumps, DEFAULT_JUMPS, jumpTargets } from './test-media.ts';
 
 describe('jumpTargets', () => {
-  it('keeps the usual plan for a file of 28 min or more', () => {
-    expect(jumpTargets(28 * 60, null)).toEqual(DEFAULT_JUMPS);
-    expect(jumpTargets(2218.7, null)).toEqual([600, 1200, 300, 1500, 900]);
+  it('jumps to the same shares of any length', () => {
+    expect(jumpTargets(2218.7, null)).toEqual([776, 1553, 443, 1996, 1220]);
+    expect(jumpTargets(300, null)).toEqual([105, 210, 60, 270, 165]);
+    expect(DEFAULT_JUMPS).toEqual([776, 1553, 443, 1996, 1220]);
   });
-  it('scales the plan to a shorter file, keeping its order and spread', () => {
-    expect(jumpTargets(300, null)).toEqual([107, 214, 53, 267, 160]);
-    expect(Math.max(...jumpTargets(60, null))).toBeLessThan(60);
+  it('keeps every jump 10 s before the end of a file long enough for that', () => {
+    expect(Math.max(...jumpTargets(60, null))).toBe(50);
+    expect(Math.max(...jumpTargets(15, null))).toBeLessThan(15);
   });
   it('makes the jumps asked for, inside the file only', () => {
     expect(jumpTargets(300, [10, 290, 400])).toEqual([10, 290]);
