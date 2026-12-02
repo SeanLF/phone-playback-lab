@@ -86,6 +86,36 @@ const frameWithin = (v: HTMLVideoElement, ms: number) =>
     });
   });
 
+// A second frame detector besides requestVideoFrameCallback (#29): the video drawn small onto a canvas. Two
+// draws a second apart that differ mean new frames reach the page even when no frame callback fires.
+function snapshot(v: HTMLVideoElement): Uint8ClampedArray | string {
+  try {
+    const c = document.createElement('canvas');
+    c.width = 32;
+    c.height = 18;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    if (!g) return 'no-2d';
+    g.drawImage(v, 0, 0, c.width, c.height);
+    return g.getImageData(0, 0, c.width, c.height).data;
+  } catch (e) {
+    return (e as Error).name;
+  }
+}
+
+function compare(a: Uint8ClampedArray | string, b: Uint8ClampedArray | string): string {
+  if (typeof a === 'string' || typeof b === 'string') return `error:${typeof a === 'string' ? a : b}`;
+  let diff = 0;
+  let lit = 0;
+  for (let i = 0; i < a.length; i++) {
+    if (i % 4 === 3) continue; // alpha
+    const x = a[i] ?? 0;
+    const y = b[i] ?? 0;
+    diff += Math.abs(x - y);
+    lit += y;
+  }
+  return `${lit === 0 ? 'black' : diff === 0 ? 'same' : 'changed'}(diff=${diff},lit=${lit})`;
+}
+
 // After a jump with no picture, try in turn to bring the picture back, logging which step did (#29). The phone's
 // log (diag11) shows Safari's media process still decoding and displaying frames into its queue, so the break is
 // after it, where WebKit hosts the video's layer in the page: the first steps make WebKit host it again.
@@ -166,8 +196,10 @@ export async function measure(
     let still = '';
     if (pictureAt === null) {
       const ct0 = v.currentTime;
+      const before = snapshot(v);
       await sleep(1000);
-      still = ` paused=${v.paused} seeking=${v.seeking} ended=${v.ended} time=${v.currentTime.toFixed(2)} moved1s=${(v.currentTime - ct0).toFixed(2)} rate=${v.playbackRate}`;
+      const after = snapshot(v);
+      still = ` paused=${v.paused} seeking=${v.seeking} ended=${v.ended} time=${v.currentTime.toFixed(2)} moved1s=${(v.currentTime - ct0).toFixed(2)} rate=${v.playbackRate} canvas=${compare(before, after)}`;
     }
     log?.(
       `after jump ${i + 1}: total=${q.totalVideoFrames} dropped=${q.droppedVideoFrames} corrupted=${q.corruptedVideoFrames} decoded=${decoded ?? '?'} ready=${v.readyState} net=${v.networkState} buffered=${ranges.join(',')}${still}`,

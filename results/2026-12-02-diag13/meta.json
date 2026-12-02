@@ -1,0 +1,23 @@
+{
+  "round": "diag13",
+  "label": "Wi-Fi, nudges that re-host the video layer",
+  "started": "2026-12-02T23:11:01.318Z",
+  "link": "wifi",
+  "sim": null,
+  "variants": [
+    {
+      "page": "sws/index.html?seg=2&nudge=1",
+      "arm": "sws2",
+      "label": "Safari, nudge=1"
+    }
+  ],
+  "commit": "0fa0d4f7805f561a8f565e17337c76c23acca0cf",
+  "device": "iPhone",
+  "media": [
+    {
+      "file": "media/long-h264-eac3.mkv",
+      "sha256": "f148d469083c25cabd514163d6c7aabd6413a6e1021bb5fa0c4d23ee74e6b965",
+      "matchesManifest": false
+    }
+  ]
+}
