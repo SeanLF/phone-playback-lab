@@ -16,6 +16,7 @@ run = [
   # The Service Workers check against declarations of the playsvideo sources they bundle.
   "pnpm exec tsc -p spikes/tsconfig.psv.json",
   "pnpm exec tsc -p spikes/tsconfig.json",
+  "pnpm exec tsc -p tools/tsconfig.differential.json",
 ]
 
 [tasks.unused]
@@ -58,6 +59,10 @@ run = "node tools/media.ts"
 [tasks.fixture]
 description = "The load-progress replay fixture, from the default test file's Cues and the bad link's model (after `mise run media`)"
 run = "node tools/bad-link-fixture.ts"
+
+[tasks.differential]
+description = "Every Service Worker variant against the plain path, playsvideo's plan and ffmpeg, over the default test file too (~2 min, after `mise run media`; ci runs the 30 s file only)"
+run = "DIFF_FILE=www/media/long-h264-eac3.mkv pnpm exec vitest run tools/differential"
 
 [tasks.ci]
 description = "Every check, then the build"

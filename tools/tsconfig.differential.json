@@ -1,0 +1,13 @@
+{
+  "//": "The differential check runs playsvideo's pipeline in Node (under vitest's @psv alias), so it type-checks against the same declarations as the Service Worker (spikes/tsconfig.psv.json emits them first).",
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["es2023", "dom"],
+    "types": ["node"],
+    "paths": {
+      "@psv/*": ["../node_modules/.cache/psv-types/*"],
+      "mediabunny": ["../../playsvideo/node_modules/mediabunny"]
+    }
+  },
+  "include": ["differential.ts", "differential.test.ts", "differential-broken.test.ts", "sw-node.ts", "fmp4.ts"]
+}
