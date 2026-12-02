@@ -1,12 +1,12 @@
 // Readable results for a timed test page: why it failed (if it did), headline figures, then every planned
-// step (first picture, each jump) as a row from the start: waiting, measuring with its clock, or its
-// time as a bar on one shared scale (a waterfall). The raw log (for the Mac) sits collapsed below.
+// step (first picture, each jump) as a row from the start, with a placeholder, a clock while measuring,
+// or a result on a fixed scale. The raw log (for the Mac) sits collapsed below.
 //
 // The page runs while ui/measure.ts times video on the main thread, so it stays quiet: pulses are CSS,
 // the measuring clock is one text node written at most 4 times a second, and it stops the moment
 // its step reports. It learns when a step starts from measure()'s own User Timing marks ("load",
 // "jump N"), so measuring is untouched.
-import { html, nothing, render, type TemplateResult } from 'lit-html';
+import { html, nothing, render } from 'lit-html';
 import { styleMap } from 'lit-html/directives/style-map.js';
 import { $ } from './dom.ts';
 import type { LabEvent } from './events.ts';
@@ -37,12 +37,24 @@ interface Result {
   note: string;
 }
 
-const sk = html`<span class="sk" aria-hidden="true"></span>`;
+const sk = html`<span class="sk" aria-hidden="true"></span><span class="sr">Pending</span>`;
 const tile = (label: string, ms: number | null, over: boolean) =>
   html`<div><dt>${label}</dt><dd class=${ms !== null && ms < 0 ? 'bad' : nothing}>${ms === null ? (over ? '–' : sk) : fmtMs(ms)}</dd></div>`;
 
-const bar = (ms: number, max: number) =>
-  html`<span class="bar" aria-hidden="true" style=${styleMap(ms >= 0 ? { '--w': `${Math.max(2, (ms / max) * 100)}%` } : {})}></span>`;
+const BAR_LIMIT_MS = 2_000;
+const barWidth = (ms: number) => `${Math.max(0, Math.min(100, (ms / BAR_LIMIT_MS) * 100))}%`;
+
+function stepContent(result: Result | undefined, measuring: boolean, pending: boolean) {
+  if (result) return { state: 'made', note: result.note, value: fmtMs(result.ms) };
+  if (measuring)
+    return {
+      state: 'measuring',
+      note: 'Measuring…',
+      value: html`<span class="elapsed" role="timer" aria-live="off"></span>`,
+    };
+  if (pending) return { state: 'waiting', note: '', value: sk };
+  return { state: 'unmeasured', note: '', value: 'Not measured' };
+}
 
 // test: the test id the runner gave the page (?r=), so the Mac never mistakes a dying page's events for
 // this run's; '-' when the page was opened by hand.
@@ -63,18 +75,18 @@ export function createReport(seeks: number[], test: string, main: HTMLElement = 
   let active: { index: number; since: number } | null = null;
   let end: { ok: true } | { ok: false; reason: string } | null = null;
 
-  const name = (i: number) => (i === 0 ? 'First picture' : `Jump to ${fmtClock(targets[i - 1] ?? 0)}`);
-  const waiting = (i: number) =>
-    html`<tr class="waiting"><th scope="row">${name(i)}</th><td>${end ? 'Not measured' : i === results.length ? 'Next' : ''}</td></tr>`;
-  const row = (i: number, max: number): TemplateResult => {
-    const r = results[i];
-    if (r)
-      return html`<tr class="made"><th scope="row">${name(i)}${r.note ? html`<span class="note">${r.note}</span>` : nothing}${bar(r.ms, max)}</th>
-        <td class=${r.ms < 0 ? 'bad' : nothing}>${fmtMs(r.ms)}</td></tr>`;
-    if (active?.index === i && !end)
-      return html`<tr class="measuring"><th scope="row"><i class="live" aria-hidden="true"></i>${name(i)}<span class="note now">Measuring…</span></th>
-        <td><span class="elapsed" role="timer" aria-live="off"></span></td></tr>`;
-    return waiting(i);
+  const row = (label: string, index: number | null) => {
+    const r = results[index ?? -1];
+    const { state, note, value } = stepContent(r, active?.index === index && !end, index !== null && !end);
+    const ms = r?.ms ?? -1;
+    return html`<tr class=${state}>
+      <th scope="row"><span class="step-name">${label}</span>
+        <span class="note">${note}</span>
+        <span class="track" aria-hidden="true"><span class="bar" ?data-capped=${ms > BAR_LIMIT_MS}
+          style=${styleMap({ '--w': barWidth(ms) })}></span></span>
+      </th>
+      <td class=${r && ms < 0 ? 'bad' : nothing}>${value}</td>
+    </tr>`;
   };
   // Only what the remote's pill can't say: why the test failed.
   const state = () => (end && !end.ok ? html`<p class="state failed" role="alert">Failed: ${end.reason}</p>` : nothing);
@@ -84,8 +96,13 @@ export function createReport(seeks: number[], test: string, main: HTMLElement = 
     const ok = jumps.filter((x) => x >= 0).sort((a, b) => a - b);
     const typical = ok[Math.floor((ok.length - 1) / 2)] ?? null;
     const slowest = jumps.includes(-1) ? -1 : (ok.at(-1) ?? null);
-    const max = Math.max(1000, ...results.map((r) => r.ms));
     const over = end !== null;
+    // When the duration rules out requested jumps, leave their slots in place as not measured.
+    const planned = targets.length < seeks.length ? seeks : targets;
+    let jump = 1;
+    const rows = planned.map((target) =>
+      row(`Jump to ${fmtClock(target)}`, target === targets[jump - 1] ? jump++ : null),
+    );
     return html`
       ${state()}
       <section aria-labelledby="summary-h">
@@ -94,7 +111,11 @@ export function createReport(seeks: number[], test: string, main: HTMLElement = 
       </section>
       <section aria-labelledby="results-h">
         <h2 id="results-h" class="sr">Steps</h2>
-        <table class="results steps"><tbody>${[0, ...targets.map((_, i) => i + 1)].map((i) => row(i, max))}</tbody></table>
+        <table class="results steps">
+          <caption>Bars top out at ${fmtMs(BAR_LIMIT_MS)}</caption>
+          <colgroup><col><col class="step-value"></colgroup>
+          <tbody>${row('First picture', 0)}${rows}</tbody>
+        </table>
       </section>
       <details>
         <summary>Details</summary>

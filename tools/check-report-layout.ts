@@ -1,0 +1,260 @@
+// Replay banked results through the test page's report, with no video requests or lab server.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
+import { type Browser, chromium, type Page, webkit } from 'playwright';
+import { rolldown } from 'rolldown';
+import { parse } from 'valibot';
+import { LabEvent } from '../ui/events.ts';
+
+const round = '2026-12-02-diag14';
+const origin = 'http://report.test';
+const results = ['step-start', 'startup', 'jump', 'test-done'];
+
+function recordedTests() {
+  const log = gunzipSync(readFileSync(`results/${round}/events.jsonl.gz`)).toString();
+  const events = log
+    .trim()
+    .split('\n')
+    .map((line) => parse(LabEvent, JSON.parse(line)));
+  // Test 1 has a new maximum midway through. Test 6 has late landings and missing frames.
+  return ['t1-d295ff', 't6-62d4c9'].map((id) => {
+    const steps = events.filter((event) => 'test' in event && event.test === id && results.includes(event.type));
+    const startup = steps.find((event) => event.type === 'startup');
+    assert(startup && steps.at(-1)?.type === 'test-done');
+    assert.equal(steps.filter((event) => event.type === 'jump').length, startup.jumps.length);
+    return { id, steps, seeks: startup.jumps };
+  });
+}
+
+async function browserModule() {
+  const build = await rolldown({
+    input: 'ui/report.ts',
+    platform: 'browser',
+    transform: { define: { LAB_BUILD: '"report-replay"' } },
+  });
+  try {
+    const { output } = await build.generate({ format: 'esm' });
+    return output.find((chunk) => chunk.type === 'chunk')?.code;
+  } finally {
+    await build.close();
+  }
+}
+
+const driver = `
+  import { createReport } from '/report.js';
+  const main = document.querySelector('main');
+  const video = document.createElement('video');
+  video.controls = true;
+  main.append(video);
+  const settle = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  globalThis.mountReport = (seeks, id) => {
+    const report = createReport(seeks, id, main);
+    globalThis.applyEvent = async event => {
+      switch (event.type) {
+        case 'step-start':
+          performance.mark(event.step === 'load' ? 'load' : 'jump ' + event.jump);
+          break;
+        case 'startup': report.start(event); break;
+        case 'jump': report.seek(event); break;
+        case 'test-done': report.done(); break;
+      }
+      await settle();
+    };
+    return settle();
+  };
+  const shifts = [];
+  const supported = PerformanceObserver.supportedEntryTypes.includes('layout-shift');
+  const collect = entries => shifts.push(...entries.filter(entry => !entry.hadRecentInput).map(entry => entry.value));
+  const observer = supported ? new PerformanceObserver(list => collect(list.getEntries())) : null;
+  observer?.observe({ type: 'layout-shift' });
+  const boxes = selector => Array.from(document.querySelectorAll(selector), element => {
+    const { x, y, width, height } = element.getBoundingClientRect();
+    return [x, y, width, height];
+  });
+  globalThis.snapshot = () => {
+    if (observer) collect(observer.takeRecords());
+    return {
+      rows: boxes('.steps tr'),
+      tiles: boxes('.tiles > div'),
+      details: boxes('details')[0],
+      bars: boxes('.steps .made .bar').map(box => box[2]),
+      shifts: supported ? shifts.splice(0) : null,
+    };
+  };
+`;
+
+type Snapshot = {
+  rows: number[][];
+  tiles: number[][];
+  details: number[];
+  bars: number[];
+  shifts: number[] | null;
+};
+
+function distance(before: number[][], after: number[][]): number {
+  assert.equal(after.length, before.length);
+  return Math.max(
+    0,
+    ...before.flatMap((box, i) =>
+      box.map((value, j) => {
+        const next = after[i]?.[j];
+        assert(next !== undefined);
+        return Math.abs(value - next);
+      }),
+    ),
+  );
+}
+
+async function replay(
+  page: Page,
+  { id, steps, seeks }: ReturnType<typeof recordedTests>[number],
+  shot: string,
+): Promise<string[]> {
+  await page.goto(`${origin}/sws/`);
+  await page.evaluate(`mountReport(${JSON.stringify(seeks)}, ${JSON.stringify(id)})`);
+  await page.screenshot({ path: `${shot}-pending.png`, fullPage: true });
+  let prev = await page.evaluate<Snapshot>('snapshot()');
+  assert.equal(prev.rows.length, seeks.length + 1);
+  assert.equal(prev.tiles.length, 3);
+  const peak = { rows: 0, tiles: 0, details: 0, bars: 0 };
+  let moves = 0;
+  let nativeCount = 0;
+  let nativeSum = 0;
+  let first = true;
+  for (const event of steps) {
+    await page.evaluate(`applyEvent(${JSON.stringify(event)})`);
+    if (event.type === 'step-start') await page.locator('.steps .measuring .elapsed').waitFor();
+    const next = await page.evaluate<Snapshot>('snapshot()');
+    const delta = {
+      rows: distance(prev.rows, next.rows),
+      tiles: distance(prev.tiles, next.tiles),
+      details: distance([prev.details], [next.details]),
+      bars: distance([prev.bars], [next.bars.slice(0, prev.bars.length)]),
+    };
+    for (const key of ['rows', 'tiles', 'details', 'bars'] as const) peak[key] = Math.max(peak[key], delta[key]);
+    if (Object.values(delta).some((value) => value > 0)) moves++;
+    nativeCount += next.shifts?.length ?? 0;
+    nativeSum += next.shifts?.reduce((sum, value) => sum + value, 0) ?? 0;
+    prev = next;
+    if (event.type === 'step-start' && first) {
+      await page.screenshot({ path: `${shot}-measuring.png`, fullPage: true });
+      first = false;
+    }
+  }
+  assert.equal(prev.bars.length, seeks.length + 1);
+  await page.screenshot({ path: `${shot}-done.png`, fullPage: true });
+  const native = prev.shifts === null ? 'unsupported' : `${nativeCount} entries, sum ${nativeSum.toFixed(6)}`;
+  console.log(
+    `${shot}: ${moves}/${steps.length} updates changed geometry; peak px ${JSON.stringify(peak)}; layout-shift ${native}`,
+  );
+  return moves || nativeCount ? [`${shot}: report moved during replay`] : [];
+}
+
+async function checkStates(page: Page): Promise<void> {
+  // The video ends before the middle requested jump. Give the last jump a value above the scale.
+  await page.goto(`${origin}/sws/`);
+  await page.evaluate('mountReport([10, 90, 20], "report-states")');
+  const pending = await page.evaluate<Snapshot>('snapshot()');
+  if (page.context().browser()?.browserType().name() === 'chromium') assert(pending.shifts !== null);
+  assert.equal(await page.locator('.tiles .sk').count(), 3);
+  assert.equal(await page.locator('.steps .waiting .bar').count(), 4);
+  assert.equal(await page.locator('.steps .waiting td .sk').count(), 4);
+  assert.equal(
+    await page
+      .locator('.steps .waiting .note')
+      .allTextContents()
+      .then((notes) => notes.join('')),
+    '',
+  );
+  for (const selector of ['.tiles .sk', '.steps .waiting .bar']) {
+    assert.equal(
+      await page.evaluate(`getComputedStyle(document.querySelector(${JSON.stringify(selector)})).animationName`),
+      'none',
+    );
+  }
+
+  await page.evaluate('applyEvent({ type: "step-start", step: "load" })');
+  const measuring = page.locator('.steps .measuring');
+  await measuring.locator('.elapsed').waitFor();
+  assert.equal(await measuring.locator('.note').textContent(), 'Measuring…');
+  assert.equal(
+    await page.evaluate("getComputedStyle(document.querySelector('.steps .measuring .bar')).animationName"),
+    'none',
+  );
+
+  await page.evaluate(`applyEvent({ type: 'startup', arm: 'sws2', clock: 'presented',
+    firstFrameMs: 400, duration: 70, jumps: [10, 20] })`);
+  assert.equal(await page.locator('.tiles .sk').count(), 2);
+  assert.equal(await page.locator('.steps .unmeasured td').textContent(), 'Not measured');
+  await page.evaluate('applyEvent({ type: "jump", to: 10, landed: 10, ms: 2_000 })');
+  assert.equal(await page.locator('.steps .bar[data-capped]').count(), 0);
+  await page.evaluate('applyEvent({ type: "jump", to: 20, landed: 22, ms: 3_408 })');
+  const capped = page.locator('.steps .made').last();
+  assert.equal(await capped.locator('td').textContent(), '3,408 ms');
+  assert.equal(await capped.locator('.note').textContent(), 'Landed at 0:22');
+  assert.equal(await capped.locator('.bar[data-capped]').count(), 1);
+  const bar = await capped.locator('.bar').boundingBox();
+  const track = await capped.locator('.track').boundingBox();
+  assert(bar && track);
+  assert.equal(bar.width, track.width);
+  assert.equal(await page.locator('.tiles .sk').count(), 0);
+  const done = await page.evaluate<Snapshot>('snapshot()');
+  assert.deepEqual(done.rows, pending.rows);
+  assert.deepEqual(done.tiles, pending.tiles);
+  assert.deepEqual(done.details, pending.details);
+}
+
+export async function checkReportLayout(browser: Browser, output: string): Promise<string[]> {
+  const tests = recordedTests();
+  const bundle = await browserModule();
+  assert(bundle);
+  const html = readFileSync('www/sws/index.html', 'utf8');
+  const css = readFileSync('www/lab.css', 'utf8');
+  const errors: string[] = [];
+  for (const width of [390, 1280]) {
+    for (const colorScheme of ['light', 'dark'] as const) {
+      const page = await browser.newPage({ viewport: { width, height: 844 }, colorScheme, reducedMotion: 'reduce' });
+      try {
+        await page.route('**/*', (route) => {
+          switch (route.request().url()) {
+            case `${origin}/sws/`:
+              return route.fulfill({ contentType: 'text/html', body: html });
+            case `${origin}/lab.css`:
+              return route.fulfill({ contentType: 'text/css', body: css });
+            case `${origin}/sws/page.js`:
+              return route.fulfill({ contentType: 'text/javascript', body: driver });
+            case `${origin}/report.js`:
+              return route.fulfill({ contentType: 'text/javascript', body: bundle });
+            case `${origin}/events`:
+              return route.fulfill({ status: 204 });
+            default:
+              return route.abort();
+          }
+        });
+        for (const test of tests) {
+          errors.push(...(await replay(page, test, join(output, `${round}-${test.id}-${width}-${colorScheme}`))));
+        }
+        if (width === 390 && colorScheme === 'light') await checkStates(page);
+      } finally {
+        await page.close();
+      }
+    }
+  }
+  return errors;
+}
+
+if (import.meta.main) {
+  const chrome = process.argv.includes('--chrome');
+  const browser = chrome ? await chromium.launch({ channel: 'chrome' }) : await webkit.launch();
+  try {
+    console.log(`Checking ${chrome ? 'Chrome' : 'WebKit'} ${browser.version()}`);
+    const output = join(process.env['REPORT_LAYOUT_OUTPUT'] ?? 'runs/report-layout', chrome ? 'chrome' : 'webkit');
+    const errors = await checkReportLayout(browser, output);
+    for (const error of errors) console.error(error);
+    process.exitCode = Number(errors.length > 0);
+  } finally {
+    await browser.close();
+  }
+}

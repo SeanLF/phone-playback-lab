@@ -76,8 +76,9 @@ summary { color: var(--muted); font-size: 13px; padding: 6px 16px; cursor: point
 .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 16px 0; }
 .tiles > div { background: var(--card); border-radius: 12px; padding: 10px 12px; min-width: 0; }
 .tiles dt { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tiles dd { margin: 2px 0 0; font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
-.tiles dd.bad { color: var(--bad); font-size: 17px; line-height: 1.6; }
+.tiles dd { margin: 2px 0 0; font-size: clamp(14px, 4.4vw, 22px); line-height: 28px; font-weight: 600;
+  font-variant-numeric: tabular-nums; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tiles dd.bad { color: var(--bad); font-size: clamp(14px, 4.4vw, 17px); }
 
 /* Loading placeholders: a grey shape that breathes (opacity only, so it runs off the main thread) */
 .sk { display: inline-block; width: 64px; height: 0.9em; border-radius: 6px; background: var(--seg); vertical-align: -0.1em;
@@ -90,17 +91,30 @@ summary { color: var(--muted); font-size: 13px; padding: 6px 16px; cursor: point
 .state.failed { color: var(--bad); font-weight: 500; overflow-wrap: anywhere; }
 .state.failed::before { background: var(--bad); }
 
-/* Every planned step from the start: waiting rows are quiet, the measuring one has a live dot and clock */
-.steps tr.waiting th, .steps tr.waiting td { color: var(--muted); font-weight: 400; }
-.steps .live { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--accent);
-  vertical-align: 1px; animation: breathe 0.8s ease-in-out infinite alternate; }
-.results .note.now { color: var(--accent); }
-.steps .elapsed { color: var(--accent); }
+/* The note and bar sit below the value, so they can use the whole row's width. */
+.steps { --value-width: 8rem; table-layout: fixed; }
+.steps caption { caption-side: bottom; text-align: right; padding: 6px 16px 0; font-size: 12px; color: var(--muted); }
+.steps .step-value { width: var(--value-width); }
+.steps th, .steps td { vertical-align: top; }
+.steps td { overflow: hidden; text-overflow: ellipsis; }
+.steps .step-name, .steps .note { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.steps .note { width: calc(100% + var(--value-width)); height: 1.4em; }
+.steps .waiting, .steps .unmeasured td { color: var(--muted); }
+.steps .unmeasured td { font-weight: 400; }
+.steps .measuring .note, .steps .elapsed { color: var(--accent); }
 
-/* Waterfall bar under each step, on the scale of the slowest step */
-.results .bar { display: block; height: 4px; margin-top: 7px; border-radius: 2px; width: var(--w, 0%);
-  background: var(--accent); transition: width 200ms ease-out; }
-@media (prefers-reduced-motion: reduce) { .results .bar { transition: none; } .sk, .steps .live { animation: none; } }
+/* A fixed track, with a marked end for values that exceed the scale. */
+.steps .track, .steps .bar { display: block; height: 4px; border-radius: 2px; overflow: hidden; }
+.steps .track { width: calc(100% + var(--value-width)); margin-top: 5px; background: var(--seg); }
+.steps .bar { position: relative; width: var(--w); background: var(--accent); }
+.steps .bar[data-capped]::after { content: ""; position: absolute; inset: 0 0 0 auto; width: 6px;
+  border-left: 2px solid var(--card); background: var(--fg); }
+.steps .waiting .bar, .steps .measuring .bar { width: 25%; }
+.steps .waiting .bar { background: var(--sep); }
+@media (prefers-reduced-motion: no-preference) {
+  .steps .waiting .bar, .steps .measuring .bar { animation: breathe 1.4s ease-in-out infinite alternate; }
+}
+@media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
 
 /* Player status over the video (ui/player-status.ts): iOS activity indicator on a dark material chip */
 .player { position: relative; }

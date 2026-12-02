@@ -4,8 +4,14 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { type Browser, chromium, type Page, webkit } from 'playwright';
 import { PNG } from 'pngjs';
+import { checkReportLayout } from './check-report-layout.ts';
 
-const origin = 'http://127.0.0.1:47699';
+const port = Number(process.env['LAB_PORT'] || 47699);
+const ctlPort = Number(process.env['LAB_CTL_PORT'] || 47700);
+if ([port, ctlPort].some((value) => value === 47099 || value === 47100)) {
+  throw new Error('47099 and 47100 are the live lab: pick other ports.');
+}
+const origin = `http://127.0.0.1:${port}`;
 const paths = ['/remote.html', '/idle.html', '/run/', '/compare/', '/sws/', '/swhold/', '/stats-demo/'];
 const backgrounds = { light: '242,242,247', dark: '18,18,20' };
 type Scheme = keyof typeof backgrounds;
@@ -199,7 +205,7 @@ async function checkReload(
 }
 
 const server = spawn(process.execPath, ['serve.ts'], {
-  env: { ...process.env, LAB_PORT: '47699', LAB_CTL_PORT: '47700' },
+  env: { ...process.env, LAB_PORT: String(port), LAB_CTL_PORT: String(ctlPort) },
   stdio: ['ignore', 'pipe', 'inherit'],
 });
 const stopped = once(server, 'exit');
@@ -207,7 +213,10 @@ const listening = new Promise<void>((resolve) => {
   let log = '';
   server.stdout.on('data', (part: Buffer) => {
     log += part.toString();
-    if (log.includes('serving www/ on 127.0.0.1:47699') && log.includes('control routes also on 127.0.0.1:47700')) {
+    if (
+      log.includes(`serving www/ on 127.0.0.1:${port}`) &&
+      log.includes(`control routes also on 127.0.0.1:${ctlPort}`)
+    ) {
       resolve();
     }
   });
@@ -232,6 +241,7 @@ try {
       await checkReload(browser, viewport, 'light', viewport.width === 390 ? 'state' : 'frame');
     }
     await checkStuckFrame(browser);
+    errors.push(...(await checkReportLayout(browser, join(output, 'report-layout'))));
   } finally {
     await browser.close();
   }
