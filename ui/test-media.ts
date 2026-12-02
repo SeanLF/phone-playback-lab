@@ -26,7 +26,7 @@ export function jumpTargets(durationSec: number, asked: number[] | null): number
   if (!(durationSec > 0)) return [];
   if (asked) return asked.filter((t) => t < durationSec);
   const last = durationSec > 2 * END_MARGIN_SEC ? durationSec - END_MARGIN_SEC : durationSec;
-  return JUMP_SHARES.map((share) => Math.min(Math.floor(share * durationSec), Math.floor(last)));
+  return JUMP_SHARES.map((share) => Math.min(Math.round(share * durationSec), Math.floor(last)));
 }
 
 /** The default file's plan: what pages show until a file's length names its own jumps. */

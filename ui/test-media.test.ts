@@ -3,9 +3,9 @@ import { askedJumps, DEFAULT_JUMPS, jumpTargets } from './test-media.ts';
 
 describe('jumpTargets', () => {
   it('jumps to the same shares of any length', () => {
-    expect(jumpTargets(2218.7, null)).toEqual([776, 1553, 443, 1996, 1220]);
+    expect(jumpTargets(2218.667, null)).toEqual([777, 1553, 444, 1997, 1220]);
     expect(jumpTargets(300, null)).toEqual([105, 210, 60, 270, 165]);
-    expect(DEFAULT_JUMPS).toEqual([776, 1553, 443, 1996, 1220]);
+    expect(DEFAULT_JUMPS).toEqual(jumpTargets(2218.667, null));
   });
   it('keeps every jump 10 s before the end of a file long enough for that', () => {
     expect(Math.max(...jumpTargets(60, null))).toBe(50);
