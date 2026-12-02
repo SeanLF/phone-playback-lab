@@ -9,7 +9,8 @@ import { fmtMs } from './format.ts';
 import { sync } from './line-fill.ts';
 import { stopName } from './metro.ts';
 import { type RoundState, reduce, stops, summary } from './round.ts';
-import { noRound, roundView, skeleton } from './run-view.ts';
+import { noRound, roundView, skeleton, timeLeft } from './run-view.ts';
+import { eta, liveStop } from './standings.ts';
 
 const main = $('main');
 const tip = $('#tip');
@@ -21,23 +22,40 @@ let conn: 'connecting' | 'open' | 'lost' = 'connecting';
 let quiet = false;
 let last: { label: string } | null = null;
 
-const running = () => round?.tests.find((t) => t.status === 'running')?.test ?? null;
+const running = () => round?.tests.find((t) => t.status === 'running');
+const clockAt = (now: number) => {
+  const active = running();
+  return {
+    left: round ? timeLeft(eta(round, now).leftMs) : '',
+    phase: active ? liveStop(active, now)?.phase : undefined,
+  };
+};
+let shownClock = clockAt(0);
 
-function draw(): void {
+function draw(now = Date.now(), clock = clockAt(now), syncTrack = true): void {
+  shownClock = clock;
   pill.hidden = conn !== 'lost';
   main.classList.toggle('stale', conn === 'lost' && round !== null);
   // Every banked round, from any state but connecting.
   const all = html`<a class="go" href="/results/">Every round</a>`;
-  if (round) render(html`${roundView(round, picked ?? running(), Date.now())}${all}`, main);
+  if (round) render(html`${roundView(round, picked ?? running()?.test ?? null, now, clock.left)}${all}`, main);
   else render(conn === 'open' && quiet ? html`${noRound(last)}${all}` : skeleton(), main);
-  sync(main);
+  if (syncTrack) sync(main);
 }
 
-// The running stop's clock ticks 4 times a second while a test runs; nothing ticks otherwise.
+// A tick can change the finish estimate or infer that a legacy test has started its next jump.
+// Recorded durations only change when a result arrives.
+function refreshClock(): void {
+  const now = Date.now();
+  const clock = clockAt(now);
+  const phaseChanged = clock.phase !== shownClock.phase;
+  if (phaseChanged || clock.left !== shownClock.left) draw(now, clock, phaseChanged);
+}
+
 let ticker = 0;
 function tick(): void {
-  const on = conn === 'open' && running() !== null;
-  if (on && !ticker) ticker = window.setInterval(draw, 250);
+  const on = conn === 'open' && running() !== undefined;
+  if (on && !ticker) ticker = window.setInterval(refreshClock, 250);
   if (!on && ticker) {
     clearInterval(ticker);
     ticker = 0;
@@ -114,6 +132,17 @@ main.addEventListener('keydown', (e) => {
 
 // No plan within half a second of connecting: the server has no round to replay.
 let quietTimer = 0;
+const roundEvents = new Set<Stored['type']>([
+  'plan',
+  'test-start',
+  'step-start',
+  'startup',
+  'jump',
+  'test-done',
+  'test-failed',
+  'test-interrupted',
+]);
+
 function connect(): void {
   const source = new EventSource('/events');
   source.addEventListener('open', () => {
@@ -134,12 +163,14 @@ function connect(): void {
     tick();
   });
   source.addEventListener('message', (e: MessageEvent<string>) => {
+    const event = JSON.parse(e.data) as Stored;
+    if (!roundEvents.has(event.type)) return;
     const before = round?.round;
-    const active = running();
-    round = reduce(round, JSON.parse(e.data) as Stored);
+    const active = running()?.test;
+    round = reduce(round, event);
     // A station picked for inspection stays open until the live track moves on.
-    if (round?.round !== before || running() !== active) picked = null;
-    document.title = round ? `Run: ${round.label}` : 'Live run';
+    if (round?.round !== before || running()?.test !== active) picked = null;
+    if (event.type === 'plan') document.title = `Run: ${event.label}`;
     draw();
     tick();
   });

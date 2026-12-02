@@ -1,7 +1,7 @@
 // Animates the metro line's fills (ui/metro.ts draws them, ui/fill.ts says how far): the segment to
 // the stop being measured creeps toward it, settles in when the result arrives, and a test's first
 // segment fills as it starts. Each fill's progress lives here, keyed by segment, not on the element,
-// so the page's re-renders (4 a second, and whenever an event lands) never restart it: sync() reads
+// so page renders never restart it: sync() reads
 // what each segment should be doing and picks up from where it is on screen. Its own rAF loop runs
 // only while something moves; lit-html never renders per frame.
 import { ARRIVE_S, creep, creepSpeed, DEPART_S, settle, settled } from './fill.ts';
@@ -13,7 +13,14 @@ type Motion =
 
 const motions = new Map<string, Motion>();
 // Each shown fill with its track's length and the dots at either end (px).
-let shown: { el: SVGPathElement; length: number; from: number; to: number }[] = [];
+interface Segment {
+  el: SVGPathElement;
+  length: number;
+  from: number;
+  to: number;
+  last?: number;
+}
+let shown: Segment[] = [];
 let frame = 0;
 const still = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -51,21 +58,28 @@ function next(m: Motion | undefined, el: SVGPathElement, now: number): Motion {
   return { kind: 'rest', p: 0 };
 }
 
+function paintSegment(segment: Segment, p: number): void {
+  if (segment.last === p) return;
+  segment.last = p;
+  const { el, length, from, to } = segment;
+  // The dash fills the track between the edges of the dots. Its cap softens the leading edge.
+  const dash = p >= 1 ? length : from + p * Math.max(0, length - from - to);
+  el.style.strokeDasharray = `${dash} ${length}`;
+  el.style.opacity = p > 0.002 ? '1' : '0';
+}
+
 function paint(now: number): boolean {
   let moving = false;
-  for (const { el, length, from, to } of shown) {
-    const m = motions.get(el.dataset['link'] ?? '');
+  for (const segment of shown) {
+    const id = segment.el.dataset['link'] ?? '';
+    const m = motions.get(id);
     if (!m) continue;
     let p = at(m, now);
     if (m.kind === 'settle' && settled(p)) {
-      motions.set(el.dataset['link'] ?? '', { kind: 'rest', p: 1 });
+      motions.set(id, { kind: 'rest', p: 1 });
       p = 1;
     } else if (m.kind !== 'rest') moving = true;
-    // The dash is the filled share of the track between the dots (a creep's 85% stops short of the
-    // next dot's edge, not its centre); its round cap is the soft edge.
-    const dash = p >= 1 ? length : from + p * Math.max(0, length - from - to);
-    el.style.strokeDasharray = `${dash} ${length}`;
-    el.style.opacity = p > 0.002 ? '1' : '0';
+    paintSegment(segment, p);
   }
   return moving;
 }
@@ -74,7 +88,7 @@ function loop(): void {
   frame = paint(performance.timeOrigin + performance.now()) ? requestAnimationFrame(loop) : 0;
 }
 
-// After each render: read every segment's state, carry its motion over, paint, and keep the loop
+// After the track changes: read every segment's state, carry its motion over, paint, and keep the loop
 // running while anything moves.
 export function sync(root: ParentNode): void {
   const now = performance.timeOrigin + performance.now();
@@ -85,9 +99,15 @@ export function sync(root: ParentNode): void {
     const [from = 0, to = 0] = (el.dataset['ends'] ?? '').split(' ').map(Number);
     return { el, length: el.getTotalLength(), from: from + halfStroke, to: to + halfStroke };
   });
-  for (const el of els) {
+  updateMotion(now);
+}
+
+function updateMotion(now: number): void {
+  for (const { el } of shown) {
     const id = el.dataset['link'] ?? '';
     motions.set(id, next(motions.get(id), el, now));
   }
   if (paint(now) && !frame) frame = requestAnimationFrame(loop);
 }
+
+still.addEventListener('change', () => updateMotion(performance.timeOrigin + performance.now()));

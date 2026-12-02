@@ -6,21 +6,24 @@ import { styleMap } from 'lit-html/directives/style-map.js';
 import { fmtMs } from './format.ts';
 import { metro } from './metro.ts';
 import { progress, type RoundState } from './round.ts';
-import { eta, standings, type VariantStanding } from './standings.ts';
+import { standings, type VariantStanding } from './standings.ts';
 import { strip } from './strip.ts';
 
 const compareHref = (data?: string) => (data ? `/compare/?data=${encodeURIComponent(data)}` : '/compare/');
 
-const left = (ms: number) =>
-  ms < 60_000 ? `About ${Math.max(1, Math.round(ms / 1000))} s left` : `About ${Math.round(ms / 60_000)} min left`;
+export const timeLeft = (ms: number | null): string => {
+  if (ms === null) return '';
+  return ms < 60_000
+    ? `About ${Math.max(1, Math.round(ms / 1000))} s left`
+    : `About ${Math.round(ms / 60_000)} min left`;
+};
 
-function header(r: RoundState, now: number): TemplateResult {
+function header(r: RoundState, left: string): TemplateResult {
   const p = progress(r);
   const failed = p.failedRuns ? html` · <span class="bad">${p.failedRuns} failed</span>` : nothing;
-  const e = eta(r, now);
   const count = `${p.total} ${p.total === 1 ? 'test' : 'tests'}`;
   const where = html`${p.ended ? `Done · ${count}` : p.test ? count : `${count} planned`}${failed}${
-    e.leftMs !== null ? ` · ${left(e.leftMs)}` : ''
+    left ? ` · ${left}` : ''
   }`;
   const pct = Math.round(p.fraction * 100);
   return html`<header class="head">
@@ -32,15 +35,13 @@ function header(r: RoundState, now: number): TemplateResult {
   </header>`;
 }
 
-const num = (ms: number | null) => (ms === null ? html`<span class="muted">–</span>` : fmtMs(ms));
-
-function standingRow(v: VariantStanding): TemplateResult {
+function standingRow(v: VariantStanding, showFastest: boolean): TemplateResult {
   return html`<tr>
-    <th scope="row">${v.label}${v.fastest ? html`<span class="tag">Fastest jumps</span>` : nothing}</th>
+    <th scope="row">${v.label}${showFastest ? html`<span class="tag" ?data-fastest=${v.fastest}>Fastest jumps</span>` : nothing}</th>
     <td>${v.runs}<span class="muted"> of ${v.planned}</span></td>
-    <td>${num(v.firstPicture)}</td>
-    <td>${num(v.typicalJump)}</td>
-    <td data-dot=${v.slowestId ?? ''}>${num(v.slowestJump)}</td>
+    <td class=${v.firstPicture === null ? 'muted' : ''}>${fmtMs(v.firstPicture)}</td>
+    <td class=${v.typicalJump === null ? 'muted' : ''}>${fmtMs(v.typicalJump)}</td>
+    <td class=${v.slowestJump === null ? 'muted' : ''} data-dot=${v.slowestId ?? ''}>${fmtMs(v.slowestJump)}</td>
     <td class=${v.failed ? 'bad' : 'muted'}>${v.failed ? v.failed : v.measured ? 'None' : '–'}</td>
   </tr>`;
 }
@@ -49,14 +50,14 @@ const standingsTable = (vs: VariantStanding[]) => html`<section class="card stan
   <table class="results">
     <thead><tr><th scope="col">Variant</th><th scope="col">Runs</th><th scope="col">First picture</th>
       <th scope="col">Typical jump</th><th scope="col">Slowest jump</th><th scope="col">Failed</th></tr></thead>
-    <tbody>${vs.map(standingRow)}</tbody>
+    <tbody>${vs.map((v) => standingRow(v, vs.length > 1))}</tbody>
   </table>
 </section>`;
 
-export function roundView(r: RoundState, open: string | null, now: number): TemplateResult {
+export function roundView(r: RoundState, open: string | null, now: number, left: string): TemplateResult {
   const vs = standings(r);
   const any = vs.some((v) => v.jumps.length);
-  return html`${header(r, now)}${standingsTable(vs)}
+  return html`${header(r, left)}${standingsTable(vs)}
     <div class="split">
       <section class="card line" aria-label="Tests in run order">${metro(r, open, now)}</section>
       <section class="card jumps" aria-labelledby="jumps-h">

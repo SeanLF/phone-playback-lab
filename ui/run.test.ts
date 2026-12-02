@@ -74,7 +74,7 @@ test('diag5 follows each test and clears the steps when it finishes', async () =
       .toEqual(expected);
     const positions = rows.map(({ y }) => y);
     expect.soft(positions.every((y, i) => i === 0 || y > (positions[i - 1] ?? 0))).toBe(true);
-    if (event.type === 'test-done') expect.soft(markup(render.mock.lastCall?.[0])).not.toContain('Measuring…');
+    if (event.type === 'test-done') expect.soft(markup(render.mock.lastCall?.[0])).not.toContain('Measuring');
 
     if (event.type === 'test-start' && event.test === stations[0]) {
       // Inspect a waiting station. The choice should expire when the active test changes.

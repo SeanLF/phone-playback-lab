@@ -22,15 +22,11 @@ export const stopName = (s: Stop, i: number): string =>
 const shortWhy = (why: string | null): string =>
   why === 'no picture' ? 'No frame seen' : why?.startsWith('stalled') ? 'Stalled' : 'Failed';
 
-const cell = (col: Col, y: number, text: string | TemplateResult, cls = '') =>
-  text ? svg`<text class=${`num c-${col} ${cls}`} x="100%" dx=${-COL[col]} y=${y}>${text}</text>` : '';
+const cell = (col: Col, y: number, text: string, cls = '') =>
+  svg`<text class=${`num c-${col} ${cls}`} x="100%" dx=${-COL[col]} y=${y}>${text}</text>`;
 
 const liveText = (l: LiveStop) =>
-  l.phase === 'loading'
-    ? 'Loading the test page'
-    : l.phase === 'waiting'
-      ? 'About to jump'
-      : `Measuring… ${fmtMs(l.elapsedMs)}`;
+  l.phase === 'loading' ? 'Loading the test page' : l.phase === 'waiting' ? 'About to jump' : 'Measuring';
 
 // A station's second line, only when it says something the columns can't.
 function stationSub(t: TestState, live: LiveStop | null, open: boolean): TemplateResult | string {
