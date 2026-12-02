@@ -26,6 +26,8 @@ runs/
 www/sws/sw.js
 www/compare/compare.js
 www/run/run.js
+www/results/results.js
+www/results/bank.json
 www/data/
 # Build outputs (rolldown.config.ts)
 www/remote.js

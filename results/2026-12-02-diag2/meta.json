@@ -1,0 +1,23 @@
+{
+  "round": "diag2",
+  "label": "Wi-Fi, HEVC clip",
+  "started": "2026-12-02T21:50:37.641Z",
+  "link": "wifi",
+  "sim": null,
+  "variants": [
+    {
+      "page": "sws/index.html?seg=2&exact=1&tail=exact&src=media/clip-hevc-ac3.mkv",
+      "arm": "sws2xt",
+      "label": "Safari, exact ranges, small index read"
+    }
+  ],
+  "commit": null,
+  "device": "iPhone",
+  "media": [
+    {
+      "file": "media/clip-hevc-ac3.mkv",
+      "sha256": "4fd19ac55ca6c3be22275bdaddaf313b2317412abb7d2ff12f18455ec7d2c266",
+      "matchesManifest": true
+    }
+  ]
+}

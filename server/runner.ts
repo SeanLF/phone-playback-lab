@@ -5,14 +5,14 @@
 // round fails after wakeTimeoutMs). However a round ends, the link is cleared and the phone idled.
 import { randomBytes } from 'node:crypto';
 import type { LabEvent, Stored } from '../ui/events.ts';
+import type { Summary } from '../ui/results-data.ts';
 import type { Link } from './files.ts';
 import { preflight, type Refusal } from './preflight.ts';
-import type { Summary } from './results.ts';
-import type { RunnerDeps, Spec } from './runner-types.ts';
+import type { Finished, RunnerDeps, Spec } from './runner-types.ts';
 import { type Decision, decide, ended, type Slots, slots, started } from './schedule.ts';
 
 // The simulated bad link: 300–450 ms per request, 15 Mbit/s per response.
-const SIM: Link = { delayMs: 300, jitterMs: 150, slowPct: 0, bwKbps: 15_000 };
+export const SIM: Link = { delayMs: 300, jitterMs: 150, slowPct: 0, bwKbps: 15_000 };
 const CLEAR: Link = { delayMs: 0, jitterMs: 0, slowPct: 0, bwKbps: 0 };
 
 type Queued = Spec['pages'][number] & { test: string };
@@ -33,6 +33,9 @@ interface Run {
   outcomes: Map<string, string>;
   // Stops listening to events: from then on, nothing that happens is this round's.
   unsubscribe: () => void;
+  // For its results: the commit its pages were built from, and the phone's device class.
+  commit: string;
+  device: Finished['device'];
 }
 
 interface Last {
@@ -41,6 +44,8 @@ interface Last {
   outcome: 'done' | 'failed' | 'aborted';
   why: string | null;
   summary: Summary[];
+  // Where its results were banked (results/<id>), or why they weren't.
+  bank: string | null;
 }
 
 const newTest = (n: number) => `t${n}-${randomBytes(3).toString('hex')}`;
@@ -172,12 +177,13 @@ export function runner(d: RunnerDeps) {
     if (active === r) active = null;
   };
 
-  // The round's summary, and why its results weren't written (null when they were).
-  const save = (r: Run): { summary: Summary[]; why: string | null } => {
+  // The round's summary, where it was banked, and why its results weren't written (null when they were).
+  const save = async (r: Run): Promise<{ summary: Summary[]; bank: string | null; why: string | null }> => {
     try {
-      return { summary: d.save(r.spec.name, r.spec.label, r.events), why: null };
+      // A Run is a Finished round: its spec, events, whether aborted, commit and device.
+      return { ...(await d.save(r)), why: null };
     } catch (e) {
-      return { summary: [], why: `Results not written: ${message(e)}` };
+      return { summary: [], bank: null, why: `Results not written: ${message(e)}` };
     }
   };
 
@@ -193,10 +199,11 @@ export function runner(d: RunnerDeps) {
   // released and idled by abort; idling again could unload the next round's first test.
   async function finish(r: Run, error: string | null): Promise<void> {
     if (!r.aborted) await settle(r, error);
-    const saved = save(r);
+    const saved = await save(r);
     const why = [error, saved.why].filter(Boolean).join(' ') || null;
     const outcome = r.aborted ? 'aborted' : why ? 'failed' : 'done';
-    last = { id: r.id, name: r.spec.name, outcome, why: r.aborted ? 'Aborted.' : why, summary: saved.summary };
+    const { summary, bank } = saved;
+    last = { id: r.id, name: r.spec.name, outcome, why: r.aborted ? 'Aborted.' : why, summary, bank };
   }
 
   async function run(r: Run): Promise<void> {
@@ -230,12 +237,14 @@ export function runner(d: RunnerDeps) {
         poke: () => {},
         outcomes: new Map(),
         unsubscribe: () => {},
+        commit: d.head(),
+        device: d.phones.get(spec.to)?.ua === 'iPhone' ? 'iPhone' : 'other',
       };
       active = r;
       r.unsubscribe = d.events.subscribe(listen(r));
       // A copy: retries join the queue, not the plan as recorded.
       d.events.record({ type: 'plan', round: spec.name, label: spec.label, tests: [...queue] } satisfies LabEvent);
-      if (spec.sim) Object.assign(d.link, SIM);
+      if (spec.link === 'sim') Object.assign(d.link, SIM);
       // run catches the round's own errors; anything past that must not take the lab server down.
       run(r).catch((error: unknown) => console.error(`round ${spec.name}:`, error));
       return { ok: true, id: r.id, tests: queue.map((q) => q.test) };

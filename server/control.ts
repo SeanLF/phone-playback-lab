@@ -6,7 +6,7 @@
 //   link.get/set/clear   the simulated bad link; keys left out of set go back to 0; set and clear
 //                  not during a round
 //   round.start    runs a round (server/runner.ts) unless the preflight refuses it (REFUSED, every
-//                  failing check with what to do)
+//                  failing check with what to do); it names its link: sim, or link wifi or cellular
 //   round.status   the running round, the last one's outcome, the link, the phone, and what the
 //                  preflight would refuse now
 //   round.abort    stops the round, if any; always clears the link and idles the phone
@@ -49,6 +49,8 @@ const RoundInput = v.pipe(
     label: v.optional(Text),
     pages: v.pipe(v.array(Page), v.minLength(1)),
     sim: v.optional(v.boolean(), false),
+    // The real link the phone is on, for its results: rounds on different links are never pooled.
+    link: v.optional(v.picklist(['wifi', 'cellular'])),
     concurrency: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(MAX_SLOTS)), 1),
     // The default gap between starts when tests run at once: a test's first picture and first jump, its
     // heaviest fetching, take 4 to 6 s on Wi-Fi (rounds wifi5, cell6), so 8 s keeps one test's start
@@ -58,6 +60,7 @@ const RoundInput = v.pipe(
   }),
   // The simulated link caps each response, so tests at once would slow each other down there and not on a real link.
   v.check((r) => !(r.sim && r.concurrency > 1), 'A sim round runs one test at a time.'),
+  v.check((r) => r.sim !== (r.link !== undefined), 'Name the link: sim, or link wifi or cellular (not both).'),
 );
 
 export interface ControlDeps {
@@ -119,8 +122,11 @@ function controlRouter({ phones, link, runner, taken }: ControlDeps) {
           const why = `A round named ${input.name} already has results (runs/${input.name}.jsonl): pick another name.`;
           throw errors.REFUSED({ message: why, data: { refusals: [{ check: 'name', why }] } });
         }
+        const { sim, link, ...rest } = input;
         const r = runner.start({
-          ...input,
+          ...rest,
+          // RoundInput's check: a round without sim names its link.
+          link: sim ? 'sim' : (link as 'wifi' | 'cellular'),
           label: input.label ?? input.name,
           pages: input.pages.map((page) => ({ page, label: pageLabel(page) })),
         });

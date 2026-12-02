@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin, type RolldownOptions } from 'rolldown';
+import { writeBankPages } from './server/bank-pages.ts';
 
 const at = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 // playsvideo sources: the byte-range branch for the Service Worker, the built current player for psvm.
@@ -30,6 +31,15 @@ const stamp: Plugin = {
   name: 'build-stamp',
   writeBundle() {
     writeFileSync(at('www/build.json'), `${JSON.stringify({ build: BUILD })}\n`);
+  },
+};
+
+// The results page's data, from every round in results/ (server/bank-pages.ts): www/results/bank.json
+// and each round's comparison data in www/data/.
+const bank: Plugin = {
+  name: 'results-bank',
+  writeBundle() {
+    writeBankPages(at('results'), at('www'));
   },
 };
 
@@ -67,6 +77,7 @@ export default defineConfig([
   page({ page: 'ui/swhold.ts' }, 'www/swhold'),
   page({ compare: 'ui/compare.ts' }, 'www/compare'),
   page({ run: 'ui/run.ts' }, 'www/run'),
+  page({ results: 'ui/results.ts' }, 'www/results', {}, [bank]),
   page(
     { psvm: 'ui/psvm.ts', worker: `${PSV_BUILD}/worker.js`, 'transcode-worker': `${PSV_BUILD}/transcode-worker.js` },
     'www/psvm',

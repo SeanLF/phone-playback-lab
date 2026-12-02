@@ -1,10 +1,11 @@
-// Turns a round's events into the comparison page's data. Every planned test expects a startup and
-// one jump per target; whatever never reported (crash, stall past the timeout) counts as failed, with
-// the test's failure reason, so failures can't vanish.
+// Turns a round's events into the comparison page's data and its summary per variant. Every planned
+// test expects a startup and one jump per target; whatever never reported (crash, stall past the
+// timeout) counts as failed, with the test's failure reason, so failures can't vanish.
 import { median } from 'simple-statistics';
 import { pageArm } from '../ui/arms.ts';
 import type { Row } from '../ui/data.ts';
 import type { Stored } from '../ui/events.ts';
+import type { Summary } from '../ui/results-data.ts';
 import { reduce, type Stop, stops, type TestState } from '../ui/round.ts';
 
 const clockOf = (at: string | null): string => (at ? at.slice(11, 23) : '');
@@ -30,18 +31,6 @@ function rowsOf(t: TestState): Row[] {
 export function rowsFromEvents(events: Stored[]): Row[] {
   const round = events.reduce(reduce, null);
   return round ? round.tests.flatMap(rowsOf) : [];
-}
-
-export interface Summary {
-  arm: string;
-  runs: number;
-  firstPicture: number | null;
-  typicalJump: number | null;
-  // The slowest successful jump itself (as the live page and the comparison page show it).
-  slowestJump: number | null;
-  failed: number;
-  of: number;
-  why: string[];
 }
 
 export function summarize(rows: Row[]): Summary[] {

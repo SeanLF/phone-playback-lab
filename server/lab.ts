@@ -5,18 +5,20 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Hono, type MiddlewareHandler } from 'hono';
-import type { Stored } from '../ui/events.ts';
+import { bankRound } from './bank.ts';
+import { writeBankPages } from './bank-pages.ts';
 import { controlRoutes } from './control.ts';
 import { eventRoutes } from './events.ts';
 import { fileRoutes, type Link } from './files.ts';
 import { allowedHosts } from './hosts.ts';
 import { phones } from './phones.ts';
 import { rowsFromEvents, summarize } from './results.ts';
-import { runner } from './runner.ts';
+import { runner, SIM } from './runner.ts';
 import type { RunnerDeps } from './runner-types.ts';
 
 export interface LabOptions {
-  // The repository (for HEAD), the served pages and where rounds are written.
+  // The repository (for HEAD, media/manifest.json and the results bank, results/), the served pages and
+  // where rounds' logs are written.
   repo: string;
   www: string;
   runs: string;
@@ -39,16 +41,24 @@ const buildStamp = (www: string): string | null => {
   }
 };
 
-// A round's results: its events (runs/<name>.jsonl) and the comparison page's data (www/data/).
-function saver(runs: string, www: string): RunnerDeps['save'] {
-  return (name: string, label: string, events: Stored[]) => {
-    mkdirSync(runs, { recursive: true });
-    mkdirSync(join(www, 'data'), { recursive: true });
-    writeFileSync(join(runs, `${name}.jsonl`), events.map((e) => JSON.stringify(e)).join('\n'));
-    const data = { label, source: `runs/${name}.jsonl`, rows: rowsFromEvents(events) };
-    for (const file of [`${name}.json`, 'latest.json'])
-      writeFileSync(join(www, 'data', file), JSON.stringify(data, null, 1));
-    return summarize(data.rows);
+// A round's results: its events (runs/<name>.jsonl), the comparison page's data (www/data/), then, unless
+// it was aborted, its entry in the results bank (results/, server/bank.ts) and the /results/ page's data.
+function saver(o: LabOptions): RunnerDeps['save'] {
+  const bank = { results: join(o.repo, 'results'), www: o.www, manifest: join(o.repo, 'media', 'manifest.json') };
+  return async ({ spec, events, aborted, commit, device }) => {
+    mkdirSync(o.runs, { recursive: true });
+    mkdirSync(join(o.www, 'data'), { recursive: true });
+    writeFileSync(join(o.runs, `${spec.name}.jsonl`), events.map((e) => JSON.stringify(e)).join('\n'));
+    const data = { label: spec.label, source: `runs/${spec.name}.jsonl`, rows: rowsFromEvents(events) };
+    for (const file of [`${spec.name}.json`, 'latest.json'])
+      writeFileSync(join(o.www, 'data', file), JSON.stringify(data, null, 1));
+    const summary = summarize(data.rows);
+    if (aborted) return { summary, bank: 'Not banked: the round was aborted.' };
+    const sim = spec.link === 'sim' ? SIM : null;
+    const r = await bankRound(bank, { ...spec, events, sim, commit, device });
+    if (!r.ok) return { summary, bank: `Not banked: ${r.why}` };
+    writeBankPages(bank.results, o.www);
+    return { summary, bank: `results/${r.id}` };
   };
 }
 
@@ -62,7 +72,7 @@ export function lab(o: LabOptions): { app: Hono; control: Hono } {
     events,
     head: o.head ?? (() => execFileSync('git', ['rev-parse', 'HEAD'], { cwd: o.repo, encoding: 'utf8' }).trim()),
     built: o.built ?? (() => buildStamp(o.www)),
-    save: saver(o.runs, o.www),
+    save: saver(o),
     pageTimeoutMs: o.pageTimeoutMs ?? 150_000,
     wakeTimeoutMs: o.wakeTimeoutMs ?? 15 * 60_000,
   });

@@ -1,0 +1,23 @@
+{
+  "round": "diag5",
+  "label": "Wi-Fi, decoder counters",
+  "started": "2026-12-02T22:06:20.575Z",
+  "link": "wifi",
+  "sim": null,
+  "variants": [
+    {
+      "page": "sws/index.html?seg=2",
+      "arm": "sws2",
+      "label": "Safari"
+    }
+  ],
+  "commit": null,
+  "device": "iPhone",
+  "media": [
+    {
+      "file": "media/long-h264-eac3.mkv",
+      "sha256": "f148d469083c25cabd514163d6c7aabd6413a6e1021bb5fa0c4d23ee74e6b965",
+      "matchesManifest": false
+    }
+  ]
+}

@@ -1,9 +1,10 @@
 // Starts a round of test pages on the phone (round.start, server/runner.ts) and follows it to the end.
-//   node tools/run.ts --name round4 --label "Simulated bad link" [--sim] [--to phone]
+//   node tools/run.ts --name round4 --label "Simulated bad link" (--sim | --link wifi|cellular) [--to phone]
 //     [--concurrency N [--stagger MS]] PAGE?QUERY ...
 // PAGE?QUERY is a test page; without src= it plays media/long-h264-eac3.mkv (`mise run media`), e.g.
 //   "sws/index.html?seg=2&exact=1"  "psvm/index.html?src=media/clip-hevc-ac3.mkv&arm=current"
-// --sim sets a bad link (300–450 ms per request, 15 Mbit/s) for the round, then clears it.
+// --sim sets a bad link (300–450 ms per request, 15 Mbit/s) for the round, then clears it; otherwise
+// --link says which real link the phone is on, for the results bank (results/, server/bank.ts).
 // --concurrency N (1 to 3, default 1) runs up to N tests at once, each in its own slot of the phone's
 // remote, starts at least --stagger ms apart (default 8000). Not with --sim.
 // The server refuses the round unless the phone is awake, the pages are built from HEAD, the link is
@@ -22,6 +23,7 @@ const { values: opt, positionals: pages } = parseArgs({
     name: { type: 'string' },
     label: { type: 'string' },
     sim: { type: 'boolean', default: false },
+    link: { type: 'string' },
     to: { type: 'string', default: 'phone' },
     concurrency: { type: 'string', default: '1' },
     stagger: { type: 'string' },
@@ -29,7 +31,7 @@ const { values: opt, positionals: pages } = parseArgs({
 });
 if (!opt.name || pages.length === 0)
   throw new Error(
-    'usage: node tools/run.ts --name NAME [--label TEXT] [--sim] [--concurrency N [--stagger MS]] PAGE?QUERY ...',
+    'usage: node tools/run.ts --name NAME [--label TEXT] (--sim | --link wifi|cellular) [--concurrency N [--stagger MS]] PAGE?QUERY ...',
   );
 
 const lab = control();
@@ -40,6 +42,7 @@ const [error, started] = await safe(
     sim: opt.sim,
     to: opt.to,
     concurrency: Number(opt.concurrency),
+    ...(opt.link === undefined ? {} : { link: opt.link as 'wifi' | 'cellular' }),
     ...(opt.label === undefined ? {} : { label: opt.label }),
     ...(opt.stagger === undefined ? {} : { staggerMs: Number(opt.stagger) }),
   }),
@@ -66,9 +69,10 @@ let paused = false;
 for (;;) {
   const s = await lab.round.status({ to: opt.to });
   if (s.last?.id === started.id) {
-    const { outcome, why, summary } = s.last;
+    const { outcome, why, summary, bank } = s.last;
     console.log(`${outcome}${why ? `: ${why}` : ''}`);
     console.table(summary);
+    if (bank) console.log(bank);
     console.log(`compare: /compare/?data=${opt.name}`);
     process.exit(outcome === 'done' ? 0 : 1);
   }

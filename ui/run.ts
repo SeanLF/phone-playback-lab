@@ -26,8 +26,10 @@ const running = () => round?.tests.find((t) => t.status === 'running')?.test ?? 
 function draw(): void {
   pill.hidden = conn !== 'lost';
   main.classList.toggle('stale', conn === 'lost' && round !== null);
-  if (round) render(roundView(round, picked ?? running(), Date.now()), main);
-  else render(conn === 'open' && quiet ? noRound(last) : skeleton(), main);
+  // Every banked round, from any state but connecting.
+  const all = html`<a class="go" href="/results/">Every round</a>`;
+  if (round) render(html`${roundView(round, picked ?? running(), Date.now())}${all}`, main);
+  else render(conn === 'open' && quiet ? html`${noRound(last)}${all}` : skeleton(), main);
   sync(main);
 }
 

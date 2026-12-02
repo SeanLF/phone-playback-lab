@@ -70,7 +70,10 @@ export async function until<T>(get: () => Promise<T>, ok: (v: T) => boolean, ms 
   }
 }
 
+// A round on Wi-Fi unless it is a sim round.
 export const round = (l: Lab, pages: string[], extra: { sim?: boolean; concurrency?: number } = {}) =>
-  safe(l.ctl.round.start({ name: 'r1', pages, staggerMs: 0, ...extra }));
+  safe(
+    l.ctl.round.start({ name: 'r1', pages, staggerMs: 0, ...(extra.sim ? {} : { link: 'wifi' as const }), ...extra }),
+  );
 
 export const status = (l: Lab) => l.ctl.round.status({});
