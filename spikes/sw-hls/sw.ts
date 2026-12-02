@@ -15,13 +15,12 @@ import { clusterByteRange, readClusterIndex } from '@psv/pipeline/cluster-index.
 import type { DemuxResult } from '@psv/pipeline/demux.js';
 import { demuxUrlRanged, getKeyframeIndex } from '@psv/pipeline/demux.js';
 import { buildMkvKeyframeIndexFromSource } from '@psv/pipeline/mkv-keyframe-index.js';
-import { generateVodPlaylist } from '@psv/pipeline/playlist.js';
 import type { RangeSource } from '@psv/pipeline/range-source.js';
-import { buildSegmentPlan } from '@psv/pipeline/segment-plan.js';
 import { MAX_AUDIO_PREROLL_SEC, MAX_SEGMENT_KEYFRAME_REWIND_SEC } from '@psv/pipeline/segment-processor.js';
 import type { PlannedSegment } from '@psv/pipeline/types.js';
 import { type BuildCtx, buildSegment, buildStock } from './build.ts';
-import { cueAt, videoCuePositions } from './collect.ts';
+import { videoCuePositions } from './collect.ts';
+import { exactSpan, planSegments, playlistOf } from './plan.ts';
 import { respond, streamBody } from './respond.ts';
 import { tagRequests, tapRangeRequests } from './tap.ts';
 
@@ -73,18 +72,12 @@ async function open(file: string, segSec: number, opts: Opts): Promise<Session> 
   const size = (await source.getSizeOrNull()) ?? 0;
   const index =
     (await buildMkvKeyframeIndexFromSource(source)) ?? (await getKeyframeIndex(demux.videoSink, demux.duration));
-  const plan = buildSegmentPlan({
-    keyframeTimestampsSec: index.keyframes.map((k) => k.timestamp),
-    durationSec: index.duration,
-    targetSegmentDurationSec: segSec,
-  });
-  const playlist = generateVodPlaylist({
-    targetDuration: Math.ceil(Math.max(...plan.map((s) => s.durationSec))),
-    mediaSequence: 0,
-    mapUri: 'init.mp4',
-    entries: plan.map((s) => ({ uri: `seg-${s.sequence}.m4s`, durationSec: s.durationSec })),
-    endList: true,
-  }).replace('#EXT-X-PLAYLIST-TYPE:VOD', '#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-INDEPENDENT-SEGMENTS');
+  const plan = planSegments(
+    index.keyframes.map((k) => k.timestamp),
+    index.duration,
+    segSec,
+  );
+  const playlist = playlistOf(plan);
   const cues = opts.exact ? await videoCuePositions(demux) : null;
   const ctx: BuildCtx = { demux, plan, keyframes: index.keyframes.map((k) => k.timestamp), cues };
   log(
@@ -121,20 +114,10 @@ function prefetch(s: Session, index: number): void {
   if (!first || !last || s.clusters.length === 0) return;
   const from = first.startSec - MAX_SEGMENT_KEYFRAME_REWIND_SEC - MAX_AUDIO_PREROLL_SEC;
   const range =
-    exactRange(s, first, index + PREFETCH_SEGMENTS) ??
+    (s.ctx.cues && exactSpan(s.ctx.cues, s.plan, index, index + PREFETCH_SEGMENTS, s.size)) ??
     clusterByteRange(s.clusters, from, last.startSec + last.durationSec, s.size);
   tagRequests(`pre ${index}`);
   if (range) s.source.prefetch(range[0], range[1], s.window.signal);
-}
-
-// Exact mode: from the cluster holding the first segment's keyframe to the cluster holding segment `upTo`'s keyframe
-// (the file's end after the last segment): what collect.ts reads, nothing before, nothing after.
-function exactRange(s: Session, first: PlannedSegment, upTo: number): [number, number] | null {
-  if (!s.ctx.cues) return null;
-  const from = cueAt(s.ctx.cues, first.startSec);
-  const after = s.plan[upTo];
-  const to = after ? cueAt(s.ctx.cues, after.startSec) : s.size;
-  return from === undefined || to === undefined ? null : [from, to];
 }
 
 // One segment at a time: Mediabunny's sinks are shared.

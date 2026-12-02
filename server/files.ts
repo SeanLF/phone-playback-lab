@@ -50,11 +50,16 @@ const throttle = (bytesPerSec: number) =>
     },
   });
 
-// The one byte range a Range header asks for, or null when it can't be served as a single range.
-function byteRange(size: number, header: string): Range | null {
-  const { code, ranges } = parseRange(size, header);
+// What to send for a Range header (RFC 9110 14): its one byte range (overlapping and adjacent ones merged, ranges
+// past the end dropped); 'whole' for another unit, several ranges (no multipart/byteranges here) or an empty file;
+// null (416) for a malformed header or one with no range inside the file.
+function byteRange(size: number, header: string): Range | 'whole' | null {
+  const { code, type, ranges } = parseRange(size, header);
+  if ((type !== 'bytes' && type !== '') || size === 0) return 'whole';
+  if (code & 1) return null;
   const [only, ...more] = combineRanges(ranges);
-  return code === 0 && only && more.length === 0 ? only : null;
+  if (!only) return null;
+  return more.length === 0 ? only : 'whole';
 }
 
 // The file's bytes start..end, capped at kbps if set.
@@ -105,9 +110,9 @@ function answer(path: string, size: number, method: string, header: string | und
   let status: 200 | 206 = 200,
     start = 0,
     end = size - 1;
-  if (header) {
-    const range = byteRange(size, header);
-    if (!range) return { status: 416, head: { 'Content-Range': `bytes */${size}` }, body: null, length: 0 };
+  const range = header ? byteRange(size, header) : 'whole';
+  if (!range) return { status: 416, head: { 'Content-Range': `bytes */${size}` }, body: null, length: 0 };
+  if (range !== 'whole') {
     ({ start, end } = range);
     status = 206;
     head['Content-Range'] = `bytes ${start}-${end}/${size}`;

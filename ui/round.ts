@@ -46,6 +46,12 @@ type Timed = LabEvent & { at?: string };
 
 export const finished = (t: TestState) => t.status === 'done' || t.status === 'failed';
 
+// After a server restart, a reconnecting stream replays the round without its plan, so jumps the page already
+// holds come again. The server's stamp tells a repeat from a second jump to the same target.
+function addJump(t: TestState, e: JumpEvent, at: string | null): void {
+  if (at === null || !t.jumps.some((j) => j.at === at && j.to === e.to)) t.jumps.push({ ...e, at });
+}
+
 function apply(t: TestState, e: Timed): void {
   const at = e.at ?? null;
   switch (e.type) {
@@ -57,7 +63,7 @@ function apply(t: TestState, e: Timed): void {
       t.startup = { ...e, at };
       break;
     case 'jump':
-      t.jumps.push({ ...e, at });
+      addJump(t, e, at);
       break;
     case 'step-start':
       if (at) t.stepAt[e.step === 'load' ? 0 : (e.jump ?? 0)] = Date.parse(at) - (e.agoMs ?? 0);

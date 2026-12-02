@@ -7,5 +7,5 @@
       "mediabunny": ["../../playsvideo/node_modules/mediabunny"]
     }
   },
-  "include": ["sw-hls/sw.ts", "sw-hls/tail.test.ts", "swhold/sw.ts"]
+  "include": ["sw-hls/sw.ts", "sw-hls/tail.test.ts", "sw-hls/plan.test.ts", "swhold/sw.ts"]
 }
