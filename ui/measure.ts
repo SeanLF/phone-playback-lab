@@ -51,7 +51,11 @@ const firstFrame = (v: HTMLVideoElement): Promise<number | null> =>
 async function jump(v: HTMLVideoElement, target: number, ts: number, log?: (line: string) => void) {
   let pictureAt: number | null = null,
     movedAt: number | null = null,
+    canvasAt: number | null = null,
     missed = 0;
+  // The second detector (#29: after some seeks Safari stops calling requestVideoFrameCallback while the
+  // picture plays): the first animation frame whose drawn video differs from the frame before the seek.
+  const before = snapshot(v);
   const cb: VideoFrameRequestCallback = (now, md) => {
     // Frames whose own time is far from the target: log the first few, so a timeline shift shows its size.
     if (Math.abs(md.mediaTime - target) >= 2 && missed++ < 3)
@@ -65,15 +69,18 @@ async function jump(v: HTMLVideoElement, target: number, ts: number, log?: (line
   v.requestVideoFrameCallback(cb);
   v.currentTime = target;
   await new Promise<void>((res) => {
+    // Whether the clock is past `from` seconds after the target and still near it.
+    const near = (from: number) => !v.seeking && v.currentTime >= target + from && v.currentTime < target + 5;
     const tick = () => {
       const t = performance.now();
-      if (movedAt === null && !v.seeking && v.currentTime >= target + 0.1 && v.currentTime < target + 5) movedAt = t;
+      if (movedAt === null && near(0.1)) movedAt = t;
+      if (canvasAt === null && near(-0.5) && changed(before, snapshot(v))) canvasAt = t;
       if ((movedAt !== null && (pictureAt !== null || t > movedAt + 1000)) || t - ts > 30000) return res();
       requestAnimationFrame(tick);
     };
     tick();
   });
-  return { pictureAt, movedAt };
+  return { pictureAt, movedAt, canvasAt };
 }
 
 // Whether a frame is presented within ms.
@@ -100,6 +107,14 @@ function snapshot(v: HTMLVideoElement): Uint8ClampedArray | string {
   } catch (e) {
     return (e as Error).name;
   }
+}
+
+// Whether two small draws differ by more than noise: an average of over 3 levels per colour value.
+function changed(a: Uint8ClampedArray | string, b: Uint8ClampedArray | string): boolean {
+  if (typeof a === 'string' || typeof b === 'string') return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) if (i % 4 !== 3) diff += Math.abs((a[i] ?? 0) - (b[i] ?? 0));
+  return diff > (a.length / 4) * 3 * 3;
 }
 
 function compare(a: Uint8ClampedArray | string, b: Uint8ClampedArray | string): string {
@@ -180,7 +195,7 @@ export async function measure(
     }
     const ts = performance.now();
     performance.mark(`jump ${i + 1}`, { startTime: ts, detail: { to: target } });
-    const { pictureAt, movedAt } = await jump(v, target, ts, log);
+    const { pictureAt, movedAt, canvasAt } = await jump(v, target, ts, log);
     // Decoder state after each jump: tells "no frames decoded" from "decoded but not shown".
     const q = v.getVideoPlaybackQuality();
     const decoded = (v as HTMLVideoElement & { webkitDecodedFrameCount?: number }).webkitDecodedFrameCount;
@@ -210,6 +225,7 @@ export async function measure(
       to: target,
       ms: timing(`jump ${i + 1}`, ts, pictureAt),
       advanceMs: movedAt === null ? null : Math.round(movedAt - ts),
+      canvasMs: canvasAt === null ? null : Math.round(canvasAt - ts),
       landed,
       stalled: movedAt === null,
       clock,

@@ -1,0 +1,28 @@
+{
+  "round": "diag16",
+  "label": "Wi-Fi, framed vs frameless, screen recorded",
+  "started": "2026-12-02T23:42:20.255Z",
+  "link": "wifi",
+  "sim": null,
+  "variants": [
+    {
+      "page": "sws/index.html?seg=2",
+      "arm": "sws2",
+      "label": "Safari"
+    },
+    {
+      "page": "sws/index.html?seg=2&frame=0",
+      "arm": "sws2-frameless",
+      "label": "Safari, no iframe"
+    }
+  ],
+  "commit": "47f6082eefa8e3c220d956519c146d60a9354b47",
+  "device": "iPhone",
+  "media": [
+    {
+      "file": "media/long-h264-eac3.mkv",
+      "sha256": "f148d469083c25cabd514163d6c7aabd6413a6e1021bb5fa0c4d23ee74e6b965",
+      "matchesManifest": false
+    }
+  ]
+}

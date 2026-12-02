@@ -50,6 +50,8 @@ export const LabEvent = v.variant('type', [
     to: Ms,
     ms: v.nullable(Ms),
     advanceMs: v.nullable(Ms),
+    // When the drawn video first changed after the seek (ui/measure.ts); absent before 2026-12-02 rounds.
+    canvasMs: v.optional(v.nullable(Ms)),
     landed: Ms,
     stalled: v.boolean(),
     clock: Clock,

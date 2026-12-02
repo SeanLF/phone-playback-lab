@@ -11,7 +11,7 @@ describe('fmtMs', () => {
   });
   it('says what is missing instead of a number', () => {
     expect(fmtMs(null)).toBe('–');
-    expect(fmtMs(-1)).toBe('No picture');
+    expect(fmtMs(-1)).toBe('No frame seen');
   });
 });
 

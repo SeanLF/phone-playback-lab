@@ -196,11 +196,14 @@ export function createReport(seeks: number[], test: string, main: HTMLElement = 
     },
     seek(e) {
       stopped();
-      const ms = e.ms ?? -1;
-      result(results.length, ms, Math.abs(e.landed - e.to) > 1 ? `Landed at ${fmtClock(e.landed)}` : '');
+      // No frame callback but the drawn video changed: show that time and say where it came from (#29).
+      const fallback = e.ms === null && e.canvasMs != null;
+      const ms = e.ms ?? e.canvasMs ?? -1;
+      const landed = Math.abs(e.landed - e.to) > 1 ? `Landed at ${fmtClock(e.landed)}` : '';
+      result(results.length, ms, fallback ? 'From the video drawn, no frame callback' : landed);
       emit(
         { ...e, test: TEST },
-        `jump to=${e.to} ms=${ms} advanceMs=${e.advanceMs ?? -1} landed=${e.landed.toFixed(2)} clock=${e.clock}`,
+        `jump to=${e.to} ms=${e.ms ?? -1} canvasMs=${e.canvasMs ?? -1} advanceMs=${e.advanceMs ?? -1} landed=${e.landed.toFixed(2)} clock=${e.clock}`,
       );
     },
   };

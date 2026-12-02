@@ -3,7 +3,7 @@
 // Every duration in whole milliseconds, grouped (6,200 ms), so a column never mixes units.
 const ms0 = new Intl.NumberFormat('en', { maximumFractionDigits: 0 });
 export const fmtMs = (ms: number | null): string =>
-  ms === null ? '–' : ms < 0 ? 'No picture' : `${ms0.format(Math.round(ms))} ms`;
+  ms === null ? '–' : ms < 0 ? 'No frame seen' : `${ms0.format(Math.round(ms))} ms`;
 export const fmtClock = (sec: number): string => {
   const s = Math.max(0, Math.floor(sec));
   const h = Math.floor(s / 3600),
