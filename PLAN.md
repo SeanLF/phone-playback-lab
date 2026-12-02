@@ -6,7 +6,7 @@ Make video from the Mac start and seek fast on the iPhone, in the browser, with 
 as they arrive. All the work happens in the player; the Mac only serves bytes. Findings flow back into
 playsvideo and, possibly later, a reusable "MKV → HLS in a Service Worker" library.
 
-## Settled (don't re-test)
+## Direction (from rounds on a private file; re-test on CC media)
 
 Measured on a private file before the move to CC media; the logs are not in this repo. Re-baseline on
 `media/long-h264-eac3.mkv` before comparing new rounds with these numbers.
@@ -31,41 +31,30 @@ Retired variants: plain `sws2`, `sws1`, `sws2a2`. playsvideo (`current`) gets an
   better recorded goes first.
 - **Agents work in worktrees and land with `wt merge`** (rebase, every check, fast-forward, cleanup).
   Small, file-disjoint tasks; nothing lands while a round is on the phone (a merge rebuilds the pages).
+- **Results** are banked in `results/` and listed at `/results/`; every round names its link.
 - **The phone:** Auto-Lock → Never while testing; one Start tap after a reload. No human in the loop
   beyond that.
 
 ## Queue
 
-Compounding first:
+The board is the queue: GitHub Project #2, waves from blocked-by links, pinned in #31 (`mise run plan-graph`).
+What's ahead, in order:
 
-1. **Concurrency:** branch ready. Merge after the current round, then validate on Wi-Fi (same 12 tests,
-   1 vs 3 at once). If medians agree within noise, it's the default for Wi-Fi/cellular rounds.
-2. **Control plane + preflight (oRPC):** typed `phone.status/go/reload`, `link.set/clear`,
-   `round.start/status/abort`, replacing server/ctl.ts. Phone state as events (screen, page, connection).
-   Preflight refuses a round unless the phone is awake, pages are built from HEAD, the link is clear and
-   no round is running. Mid-round screen lock → test "interrupted" and re-queued; abort always clears the
-   link and idles the phone. /run/ shows several running tests.
-3. **Results bank:** `results/<date>-<round>/{events.jsonl.gz, meta.json}` in git (≈20 KB a round),
-   link tag + variants + commit + device in meta; `/results/` page derived at build time (rounds,
-   pooled per variant × link, settled findings); `results/FINDINGS.md`. Backfill round4, wifi5, cell6, tail7.
+1. **No picture after a jump (#29).** Blocks every jump number. Ruled out so far (rounds base1, diag1–diag9):
+   the bytes, the segment plan, the audio gap, exact ranges, the index read, resolution (diag8: 360p fails
+   as often as 720p), and a pause/play or 50 ms seek as a workaround (diag7: never brings the picture
+   back). Safari keeps decoding but presents no frame. Next: old file vs default film (diag9).
+2. **Build identity by content (#33, #30).** Ends the rebuild + reload + tap after every commit.
+3. **Noise floor (#1), then re-baseline on the CC file (#2).**
+4. Experiments, one challenger at a time: startup (#10), pause and resume (#11), rewind cache (#12),
+   parallel ranges on cellular (#13).
 
-Then experiments, one challenger at a time:
+iPhone rounds run one test at a time: Safari plays only one of several videos (round conc1, #5).
 
-4. **Startup:** small index read (`tail=exact`), round tail7 running now. Next challengers: fetch the
-   index alongside the header; prefetch segment 0 from the first Cluster while the index loads.
-5. **Pause and resume** after 3 and 10 min (does Safari stop the idle Service Worker?).
-6. **Rewind cache** for recently fetched segments.
-7. **Parallel range requests** on cellular (only measurable on a real link).
-
-Product polish (in parallel, file-disjoint):
-
-- **Progress ring + stats for nerds:** branch ready (time-left error ~60–220 ms on replayed jumps, exact
-  ranges only). Merge, then wire into the SW and test page (~20 lines, notes in the agent report); a
-  noise-test variant proves it doesn't skew timings.
-- **Framework noise test:** whether a framework re-rendering on the page changes the timings.
+Product polish runs in parallel, file-disjoint: loading ring and stats (#8), framework noise (#9).
 
 ## Waiting on Sean
 
 - **WebKit bug reports** (AV1 in fMP4 via MSE on iPhone; MSE `presentationTime` clock): drafts ready.
-- **Port the small index read to playsvideo:** it makes the same 4 MiB read today. Currently an
-  uncommitted option in a local playsvideo working copy.
+- **Port the small index read to playsvideo (#19)** and **lean on the native player first (#21):** playsvideo
+  makes the same 4 MiB read today; the option is uncommitted in a local playsvideo working copy.

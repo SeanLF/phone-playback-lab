@@ -84,7 +84,7 @@ At most three runs at once, and only on disjoint files.
 | Shared thing | Rule |
 |---|---|
 | `spikes/sw-hls/**` (the Service Worker) | one run at a time |
-| `ui/remote.ts`, `www/remote.html`, `server/ctl.ts`, `tools/run.ts` (phone control and runner) | one run at a time |
+| `ui/remote.ts`, `www/remote.html`, `server/control.ts`, `server/runner.ts`, `server/preflight.ts`, `tools/run.ts` (phone control and runner) | one run at a time |
 | `ui/events.ts`, `ui/round.ts` (event schema and round fold) | one run at a time |
 | `ui/run*.ts`, `ui/metro.ts`, `www/run/**` (the live page) | one run at a time |
 | `mise.toml`, `knip.json`, `biome.json`, `.dependency-cruiser.mjs`, `lefthook.yml` | small edits; expect a merge conflict and resolve by keeping both sides |

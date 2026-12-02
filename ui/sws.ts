@@ -6,6 +6,7 @@ import { armLabel } from './arms.ts';
 import { $ } from './dom.ts';
 import { measure } from './measure.ts';
 import { attachPlayerStatus } from './player-status.ts';
+import { releaseOnExit } from './release-video.ts';
 import { createReport } from './report.ts';
 import { askedJumps, DEFAULT_JUMPS, DEFAULT_SRC } from './test-media.ts';
 
@@ -15,6 +16,8 @@ const seeks = askedJumps(q);
 const report = createReport(seeks ?? DEFAULT_JUMPS);
 const { log } = report;
 const status = attachPlayerStatus(v);
+// ?keep=1 leaves the player alive after the test, as before #29's fix, to compare.
+const release = q.get('keep') === '1' ? () => {} : releaseOnExit(v);
 const seg = Number(q.get('seg') ?? 2),
   ahead = Number(q.get('ahead') ?? 0),
   bw = q.get('bw'),
@@ -45,4 +48,6 @@ try {
 } catch (e) {
   status.fail(String(e));
   report.fail(String(e));
+} finally {
+  release();
 }
