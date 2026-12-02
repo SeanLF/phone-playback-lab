@@ -1,0 +1,115 @@
+/* Shared style for lab test pages: follows the phone's light/dark setting, iOS-native basics. */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f2f2f7, #121214);
+  --fg: light-dark(#1d1d1f, #e8e8ed);
+  --muted: light-dark(#6b6b70, #9a9a9f);
+  --card: light-dark(#fafafc, #1f1f22);
+  --ok: light-dark(#1f8f4e, #30d158);
+  --bad: light-dark(#c62828, #ff453a);
+  --seg: light-dark(#e5e5ea, #2c2c2e);
+  --on: var(--ok);
+  --sep: light-dark(rgb(60 60 67 / 0.18), rgb(84 84 88 / 0.6));
+  --accent: light-dark(#0a66d6, #0a84ff);
+}
+html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--bg); }
+body {
+  margin: 0; background: var(--bg); color: var(--fg);
+  font: 15px/1.4 -apple-system, system-ui, sans-serif;
+  /* the remote page's status bar overlays the top ~30px */
+  padding: calc(env(safe-area-inset-top, 0px) + 40px) 12px calc(env(safe-area-inset-bottom, 0px) + 16px);
+}
+video { width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 8px; display: block; }
+/* Controls shared by lab pages */
+.btn {
+  appearance: none; border: 0; border-radius: 12px; min-height: 50px; padding: 0 22px;
+  background: var(--ok); color: #fff; font: 600 17px -apple-system, system-ui, sans-serif;
+  touch-action: manipulation; user-select: none; -webkit-user-select: none;
+  transition: transform 100ms ease-out, opacity 100ms;
+}
+.btn:active { transform: scale(0.97); opacity: 0.85; }
+.btn:focus-visible { outline: 3px solid var(--ok); outline-offset: 3px; }
+h1 { font-size: 22px; line-height: 1.2; margin: 0 0 6px; }
+.lead { color: var(--muted); margin: 0 0 16px; }
+
+
+/* Visually hidden, still read by screen readers */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Section label above a grouped list (iOS inset-grouped style) */
+h2 { font: 400 13px/1.3 -apple-system, system-ui, sans-serif; color: var(--muted); margin: 22px 16px 6px; }
+
+/* Results: label left, time right */
+.results { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--card); border-radius: 12px; overflow: hidden; }
+.results th, .results td { padding: 11px 16px; vertical-align: baseline; }
+.results th { font-weight: 400; text-align: left; }
+.results td { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.results tr + tr > * { border-top: 0.5px solid var(--sep); }
+.results .note { display: block; margin-top: 2px; font-size: 13px; color: var(--bad); font-weight: 400; }
+.results td.bad { color: var(--bad); }
+
+/* Raw log, collapsed by default */
+details { margin-top: 22px; }
+summary { color: var(--muted); font-size: 13px; padding: 6px 16px; cursor: pointer; touch-action: manipulation; }
+.log {
+  list-style: none; margin: 6px 0 0; padding: 10px 14px; background: var(--card); border-radius: 12px;
+  font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere;
+}
+/* A wrapped continuation is indented so it can't pass for a new entry */
+.log > li { padding-left: 1.4em; text-indent: -1.4em; }
+.log > li + li { margin-top: 3px; }
+
+/* Headline figures */
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 16px 0 0; }
+.tiles > div { background: var(--card); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+.tiles dt { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tiles dd { margin: 2px 0 0; font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.tiles dd.bad { color: var(--bad); font-size: 17px; line-height: 1.6; }
+
+/* Loading placeholders: a grey shape that breathes (opacity only, so it runs off the main thread) */
+.sk { display: inline-block; width: 64px; height: 0.9em; border-radius: 6px; background: var(--seg); vertical-align: -0.1em;
+  animation: breathe 1.4s ease-in-out infinite alternate; }
+@keyframes breathe { from { opacity: 1; } to { opacity: 0.45; } }
+
+/* Where a test page stands (ui/report.ts): running, done or failed */
+.state { display: flex; align-items: baseline; gap: 8px; margin: 14px 4px 0; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.state::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); translate: 0 -1px; }
+.state.failed { color: var(--bad); font-weight: 500; overflow-wrap: anywhere; }
+.state.failed::before { background: var(--bad); }
+
+/* Every planned step from the start: waiting rows are quiet, the measuring one has a live dot and clock */
+.steps tr.waiting th, .steps tr.waiting td { color: var(--muted); font-weight: 400; }
+.steps .live { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--accent);
+  vertical-align: 1px; animation: breathe 0.8s ease-in-out infinite alternate; }
+.results .note.now { color: var(--accent); }
+.steps .elapsed { color: var(--accent); }
+
+/* Waterfall bar under each step, on the scale of the slowest step */
+.results .bar { display: block; height: 4px; margin-top: 7px; border-radius: 2px; width: var(--w, 0%);
+  background: light-dark(#0a66d6, #0a84ff); transition: width 200ms ease-out; }
+@media (prefers-reduced-motion: reduce) { .results .bar { transition: none; } .sk, .steps .live { animation: none; } }
+
+/* Player status over the video (ui/player-status.ts): iOS activity indicator on a dark material chip */
+.player { position: relative; }
+.player-status {
+  position: absolute; left: 50%; top: 50%; translate: -50% -50%; pointer-events: none;
+  display: grid; grid-auto-flow: column; align-items: center; gap: 8px; max-width: calc(100% - 32px);
+  padding: 8px 14px 8px 10px; border-radius: 999px;
+  color: #fff; font: 600 13px/1.25 -apple-system, system-ui, sans-serif; letter-spacing: 0.01em; font-variant-numeric: tabular-nums;
+  background: rgb(28 28 30 / 0.55); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: 0 2px 12px rgb(0 0 0 / 0.25);
+  opacity: 0; scale: 0.94; transition: opacity 120ms ease-in, scale 120ms ease-in;
+}
+.player-status.on { opacity: 1; scale: 1; transition: opacity 180ms ease-out, scale 240ms cubic-bezier(0.2, 0.9, 0.3, 1); }
+.player-status svg { width: 20px; height: 20px; fill: currentColor; }
+.player-status .spinner { animation: ios-spin 0.8s steps(8) infinite; }
+.player-status .alert, .player-status[data-kind="error"] .spinner { display: none; }
+.player-status[data-kind="error"] { grid-auto-flow: row; grid-template-columns: auto 1fr; padding: 10px 16px 10px 12px; border-radius: 16px; text-align: left; }
+.player-status[data-kind="error"] .alert { display: block; grid-row: span 2; fill: #ff453a; }
+.player-status[data-kind="error"] .alert rect, .player-status[data-kind="error"] .alert circle + circle { fill: #fff; }
+.player-status .reason { font-weight: 400; opacity: 0.8; }
+.player-status .reason:empty { display: none; }
+@keyframes ios-spin { to { rotate: 360deg; } }
+@media (prefers-reduced-transparency: reduce) { .player-status { background: rgb(28 28 30); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+@media (prefers-reduced-motion: reduce) { .player-status, .player-status.on { scale: 1; transition: opacity 150ms ease; } }
+@media (prefers-contrast: more) { .player-status { background: #000; outline: 1px solid #fff; } }

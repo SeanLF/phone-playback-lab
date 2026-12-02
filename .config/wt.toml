@@ -1,0 +1,4 @@
+# worktrunk: agent branches land with `wt merge <branch>`, which runs every check first,
+# then removes the agent's worktree and its merged branch.
+[pre-merge]
+ci = "mise run ci"

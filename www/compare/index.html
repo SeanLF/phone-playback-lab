@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/brand/redpanda/head-512.webp" type="image/webp">
+<link rel="apple-touch-icon" href="/brand/redpanda/apple-touch-icon-180.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/lab.css">
+<title>Compare</title>
+<style>
+  :root { --series-1: light-dark(#257de0, #338ced); }
+  body { padding-top: calc(env(safe-area-inset-top, 0px) + 24px); }
+  main { max-width: 800px; margin: 0 auto; }
+  main > h1 { font-size: 22px; margin: 0; }
+  #meta { color: var(--muted); margin: 4px 0 0; font-size: 13px; }
+  #charts figure, #charts svg { display: block; max-width: 100%; }
+  #charts section { background: var(--card); border-radius: 12px; padding: 4px 12px 10px; margin-top: 14px; }
+  #charts section > h2 { margin: 10px 4px 4px; }
+  /* recessive axes and grid */
+  #charts svg [aria-label$="axis"] text { fill: var(--muted); }
+  #charts svg [aria-label="x-grid"] line { stroke: var(--sep); stroke-opacity: 1; }
+  .compare { background: transparent; }
+  .compare th, .compare td { padding: 9px 8px; font-size: 14px; }
+  .compare thead th { font-weight: 400; color: var(--muted); font-size: 12px; text-align: right; }
+  .compare thead th:first-child { text-align: left; }
+</style>
+<main>
+  <h1 id="title">Compare</h1>
+  <p id="meta"></p>
+  <div id="charts"></div>
+</main>
+<script type="module" src="compare.js"></script>

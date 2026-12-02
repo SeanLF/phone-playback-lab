@@ -1,0 +1,11 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["es2023", "webworker"],
+    "paths": {
+      "@psv/*": ["../node_modules/.cache/psv-types/*"],
+      "mediabunny": ["../../playsvideo/node_modules/mediabunny"]
+    }
+  },
+  "include": ["sw-hls/sw.ts", "sw-hls/tail.test.ts", "swhold/sw.ts"]
+}

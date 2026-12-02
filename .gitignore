@@ -1,0 +1,42 @@
+# Agent worktrees (Claude Code)
+.claude/worktrees/
+
+# Videos (test material, never committed)
+*.mkv
+*.mp4
+*.webm
+*.m4s
+www/swt-src/
+
+# Build outputs
+node_modules/
+www/psv*/
+www/vendor/
+
+# Generated at run time
+www/session.json
+www/keyframes.json
+www/en.vtt
+phone.log
+ranges.jsonl
+runs/
+*.out
+
+# Spike build output
+www/sws/sw.js
+www/compare/compare.js
+www/run/run.js
+www/data/
+# Build outputs (rolldown.config.ts)
+www/remote.js
+www/idle.js
+www/sws/page.js
+www/swhold/page.js
+www/swhold/sw.js
+www/psvm/*.js
+
+# Test media from `mise run media` (CC BY open movies; never committed)
+www/media/
+*.m4a
+*.mka
+*.mp3

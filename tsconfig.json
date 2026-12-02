@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["es2023", "dom", "dom.iterable"],
+    // The player psvm bundles (rolldown.config.ts aliases playsvideo to the same build).
+    "paths": { "playsvideo": ["../playsvideo/.variants/armwin4/index.d.ts"] }
+  },
+  "include": ["ui/**/*.ts"]
+}

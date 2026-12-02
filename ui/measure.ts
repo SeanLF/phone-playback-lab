@@ -1,0 +1,105 @@
+// Shared startup + seek timing for any player on a <video>. Same metric for every arm.
+// Startup: load call -> first presented frame (requestVideoFrameCallback).
+// Seek: currentTime set -> first presented frame within 2 s of the target (ms), and -> clock past
+// target+0.1 with no seek pending (advanceMs). Both reported; ms is primary. Each is also a User
+// Timing measure ("startup", "jump N"), so Web Inspector's timeline shows them.
+import type { JumpEvent, StartupEvent } from './events.ts';
+import { jumpTargets } from './test-media.ts';
+
+export interface Reporter {
+  start(e: Omit<StartupEvent, 'test'>): void;
+  seek(e: Omit<JumpEvent, 'test'>): void;
+}
+export interface MeasureOptions {
+  arm: string;
+  startT0: number;
+  /** The jumps the URL asked for (?seeks=); null: the default plan, fitted to the file's duration. */
+  seeks: number[] | null;
+  report: Reporter;
+  log?: (line: string) => void;
+}
+
+// When a frame reached the screen. presentationTime comes from the compositor, so main-thread work
+// can't delay it, but Safari puts it on another clock for MediaSource video (days off); then fall
+// back to the callback's own timestamp, the start of that frame's rendering step.
+type Clock = 'presented' | 'callback';
+const frameTime = (now: number, md: VideoFrameCallbackMetadata): [number, Clock] =>
+  Math.abs(md.presentationTime - now) < 1000 ? [md.presentationTime, 'presented'] : [now, 'callback'];
+let clock: Clock = 'presented';
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+// Records a User Timing measure from start to end and returns its length, rounded; null if no end.
+const timing = (name: string, start: number, end: number | null): number | null =>
+  end === null ? null : Math.round(performance.measure(name, { start, end }).duration);
+
+const firstFrame = (v: HTMLVideoElement): Promise<number | null> =>
+  new Promise((res) => {
+    const t = setTimeout(() => res(null), 45000);
+    v.requestVideoFrameCallback((now, md) => {
+      clearTimeout(t);
+      const [at, c] = frameTime(now, md);
+      clock = c;
+      res(at);
+    });
+  });
+
+// One jump: returns when the picture at the target showed (pictureAt) and the clock moved past it
+// (movedAt), as performance.now() times; null for what never happened within 30 s.
+async function jump(v: HTMLVideoElement, target: number, ts: number) {
+  let pictureAt: number | null = null,
+    movedAt: number | null = null;
+  const cb: VideoFrameRequestCallback = (now, md) => {
+    if (Math.abs(md.mediaTime - target) < 2) {
+      const [at, c] = frameTime(now, md);
+      clock = c;
+      pictureAt = at;
+    } else v.requestVideoFrameCallback(cb);
+  };
+  v.requestVideoFrameCallback(cb);
+  v.currentTime = target;
+  await new Promise<void>((res) => {
+    const tick = () => {
+      const t = performance.now();
+      if (movedAt === null && !v.seeking && v.currentTime >= target + 0.1 && v.currentTime < target + 5) movedAt = t;
+      if ((movedAt !== null && (pictureAt !== null || t > movedAt + 1000)) || t - ts > 30000) return res();
+      requestAnimationFrame(tick);
+    };
+    tick();
+  });
+  return { pictureAt, movedAt };
+}
+
+export async function measure(v: HTMLVideoElement, { arm, startT0, seeks, report, log }: MeasureOptions) {
+  performance.mark('load', { startTime: startT0 });
+  const firstFrameMs = timing('startup', startT0, await firstFrame(v));
+  const jumps = jumpTargets(v.duration, seeks);
+  report.start({ type: 'startup', arm, firstFrameMs, clock, duration: v.duration || 0, jumps });
+  for (const [i, target] of jumps.entries()) {
+    await sleep(2500);
+    // Jumps are measured from playback, so a paused player is restarted first (and that is reported).
+    const wasPaused = v.paused;
+    if (wasPaused) {
+      log?.(`jump ${i + 1}: player was paused, restarting it first`);
+      await v.play().catch(() => {});
+      await sleep(500);
+    }
+    const ts = performance.now();
+    performance.mark(`jump ${i + 1}`, { startTime: ts, detail: { to: target } });
+    const { pictureAt, movedAt } = await jump(v, target, ts);
+    report.seek({
+      type: 'jump',
+      arm,
+      to: target,
+      ms: timing(`jump ${i + 1}`, ts, pictureAt),
+      advanceMs: movedAt === null ? null : Math.round(movedAt - ts),
+      landed: v.currentTime,
+      stalled: movedAt === null,
+      clock,
+      wasPaused,
+      dropped: v.getVideoPlaybackQuality().droppedVideoFrames,
+    });
+  }
+  // Measured: stop playing, so a finished test doesn't keep streaming.
+  v.pause();
+}

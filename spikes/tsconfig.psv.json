@@ -1,0 +1,26 @@
+{
+  "//": "Declarations for the playsvideo pipeline modules the Service Worker bundles from the sibling checkout, so the spikes type-check against its API under our flags without re-checking its sources under them.",
+  "compilerOptions": {
+    "target": "es2023",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "types": [],
+    "strict": true,
+    "skipLibCheck": true,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "rootDir": "../../playsvideo/.variants/wt-br/src",
+    "outDir": "../node_modules/.cache/psv-types"
+  },
+  "files": [
+    "../../playsvideo/.variants/wt-br/src/pipeline/cluster-index.ts",
+    "../../playsvideo/.variants/wt-br/src/pipeline/demux.ts",
+    "../../playsvideo/.variants/wt-br/src/pipeline/mkv-keyframe-index.ts",
+    "../../playsvideo/.variants/wt-br/src/pipeline/playlist.ts",
+    "../../playsvideo/.variants/wt-br/src/pipeline/range-source.ts",
+    "../../playsvideo/.variants/wt-br/src/pipeline/segment-plan.ts",
+    "../../playsvideo/.variants/wt-br/src/pipeline/segment-processor.ts",
+    "../../playsvideo/.variants/wt-br/src/pipeline/types.ts"
+  ]
+}

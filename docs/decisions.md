@@ -1,0 +1,22 @@
+# Decisions
+
+Dated, append-only. A changed decision is a new entry that supersedes the old one.
+
+- 2026-12-01: The Mac only serves the file's bytes with Range support; all player work happens on the phone. Files are played as they arrive, never transcoded or remuxed on the server.
+- 2026-12-01: The candidate player is a Service Worker that turns MKV byte ranges into HLS (playlist, `init.mp4`, `seg-N.m4s`) for Safari's native player. The baseline is playsvideo (hls.js over ManagedMediaSource, ffmpeg-wasm for E-AC-3).
+- 2026-12-01: Frame timing uses `requestVideoFrameCallback`: `presentationTime` when it is within 1 s of the callback's `now`, otherwise `now`. Under MSE, Safari reports `presentationTime` on a different clock; each result records which clock it used.
+- 2026-12-02: One small Hono app serves files, events and control; one TypeScript toolchain (TS 7.1, Node type stripping, rolldown, Biome, knip, dependency-cruiser, vitest, gitleaks) run by `mise run ci`. No hand-written CI script.
+- 2026-12-02: Pages use lit-html, no framework. Framework cost only matters on the main thread, where our timestamps live; a noise test decides whether that matters.
+- 2026-12-02: Events are typed (Valibot) and flow over SSE out and sendBeacon in; the round state is a pure fold of them (`ui/round.ts`), so any page can rebuild it on reconnect.
+- 2026-12-02: Rounds round4, wifi5, cell6 and tail7 were measured on a private file (HEVC, 640×360) before the move to CC media. Their logs are not in the repo and their numbers are not reproducible here; they stand as direction until re-run on `media/long-h264-eac3.mkv`.
+- 2026-12-02: Exact byte ranges (`exact=1`) fetch only each segment's cluster span. It beat plain Safari on the simulated bad link, Wi-Fi and cellular (round4, wifi5, cell6).
+- 2026-12-02: A round compares the current best with one challenger, alternating, 6 runs each. Tuning happens on the simulated bad link (300–450 ms per request, 15 Mbit/s), which predicted cellular jumps within 0.4 s; a winner is confirmed once on Wi-Fi and cellular.
+- 2026-12-02: Concurrency (up to 3 tests at once, staggered) is only for real links. A simulated-link round refuses it, because the simulator caps each response and parallel tests would distort each other.
+- 2026-12-02: Opening a file reads only the bytes it needs at the end (the index, at least 64 KiB) instead of a fixed 4 MiB (`tail=exact`). First picture 4,725 → 3,045 ms on the bad link (tail7). The option lives in a local playsvideo working copy until playsvideo takes it.
+- 2026-12-02: After a jump, Safari starts playing once about 4 s of media past the target has arrived, not after a fixed number of segments. The loading ring's time-left model uses that rule (`SAFARI_HLS`); other players get their own uncalibrated profile.
+- 2026-12-02: Agent work lands with worktrunk (`wt merge`), which rebases, runs every check, fast-forwards main and removes the worktree and branch. `mise run tidy` covers only what worktrunk doesn't (stale worktree records, duplicate dependency versions).
+- 2026-12-02: Round results belong in git (`results/`, about 20 KB a round gzipped) next to the code that produced them; aggregates are derived at build time, not stored.
+- 2026-12-02: The repo is public (MIT) with CC-licensed test media only. It starts from one squashed commit: the earlier history held data that identified a private file, and rewriting it piece by piece kept missing some.
+- 2026-12-02: The lab's mascot is a red panda in lab goggles, reused from another of Sean's projects (generated art he owns the use of).
+- 2026-12-02: Test media are the Blender open movies (Sintel, Tears of Steel, Big Buck Bunny; CC BY 3.0), checked by SHA-256 and encoded deterministically by `mise run media` into `www/media/`, never committed. The default seek-test file is `media/long-h264-eac3.mkv` (the three films back to back, 37 min); without `seeks=`, a shorter file gets the default jumps scaled to its length. Another file still plays when passed as `src=`, but nothing in the repo names one.
+- 2026-12-02: The load-progress replay fixture is synthetic: the default file's real segment layout (from its Cues) with request times from the bad link's model (300–450 ms to first byte, 15 Mbit/s per response). It checks the time-left arithmetic against a known link, not Safari's timing; the `SAFARI_HLS` fit stays the one made on round4.

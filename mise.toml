@@ -1,0 +1,64 @@
+# Every check is a task; `mise run ci` runs them all in parallel.
+[tools]
+node = "26.13.1"
+pnpm = "10.33.0"
+"aqua:gitleaks/gitleaks" = "8.30.1"
+
+[tasks.lint]
+description = "Format and lint (biome)"
+run = "pnpm exec biome check --error-on-warnings ."
+
+[tasks.types]
+description = "Types (tsc 7.1): pages, Node files, Service Workers"
+run = [
+  "pnpm exec tsc -p tsconfig.json",
+  "pnpm exec tsc -p tsconfig.node.json",
+  # The Service Workers check against declarations of the playsvideo sources they bundle.
+  "pnpm exec tsc -p spikes/tsconfig.psv.json",
+  "pnpm exec tsc -p spikes/tsconfig.json",
+]
+
+[tasks.unused]
+description = "Unused files, exports and dependencies (knip)"
+run = "pnpm exec knip"
+
+[tasks.imports]
+description = "Import rules (dependency-cruiser)"
+run = "pnpm exec depcruise ui spikes tools server serve.ts --config .dependency-cruiser.mjs"
+
+[tasks.length]
+description = "No source file over 300 lines"
+run = "node tools/guard-length.ts"
+
+[tasks.test]
+description = "Tests (vitest)"
+run = "pnpm exec vitest run"
+
+[tasks.secrets]
+description = "Secrets (gitleaks)"
+run = "gitleaks dir . --no-banner --redact --exit-code 1 --max-target-megabytes 5"
+
+[tasks.build]
+description = "Build the browser scripts into www/ (rolldown)"
+depends = ["types"]
+run = "pnpm exec rolldown -c rolldown.config.ts"
+
+[tasks.tidy]
+description = "Prune stale worktree records; report duplicate dependency versions"
+run = ["git worktree prune", "pnpm dedupe --check"]
+
+[tasks.mascot]
+description = "The red panda's WebPs, from the brand archive's PNGs into www/brand/redpanda (needs cwebp)"
+run = "node tools/mascot-webp.ts"
+
+[tasks.media]
+description = "Test media: download the CC BY Blender films, check their SHA-256, encode www/media/ (needs ffmpeg); writes media/manifest.json"
+run = "node tools/media.ts"
+
+[tasks.fixture]
+description = "The load-progress replay fixture, from the default test file's Cues and the bad link's model (after `mise run media`)"
+run = "node tools/bad-link-fixture.ts"
+
+[tasks.ci]
+description = "Every check, then the build"
+depends = ["lint", "types", "unused", "imports", "length", "test", "secrets", "build"]

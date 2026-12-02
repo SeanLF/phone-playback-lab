@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": { "module": "nodenext", "moduleResolution": "nodenext", "lib": ["es2023"], "types": ["node"] },
+  "include": ["serve.ts", "server/**/*.ts", "rolldown.config.ts", "vitest.config.ts", "tools/**/*.ts"]
+}

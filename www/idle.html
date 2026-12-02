@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f2f2f7">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121214">
+<link rel="icon" href="/brand/redpanda/head-512.webp" type="image/webp">
+<link rel="apple-touch-icon" href="/brand/redpanda/apple-touch-icon-180.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/lab.css">
+<title>Ready</title>
+<style>
+  /* The red panda centred, its line under it (ui/idle.ts poses it). */
+  html, body { height: 100%; overscroll-behavior: none; }
+  body { box-sizing: border-box; min-height: 100dvh; display: grid; place-items: center; }
+  main { display: grid; justify-items: center; gap: 6px; margin-top: -4dvh; }
+  #stage { position: relative; width: min(72vw, 44dvh, 320px); aspect-ratio: 1; }
+  #stage img {
+    position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0;
+    transition: opacity 450ms cubic-bezier(0.4, 0, 0.2, 1);
+    pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  }
+  #stage img.on { opacity: 1; }
+  /* a blink is a cut, not a fade */
+  #stage img.blink { transition: none; }
+  #say { margin: 0; min-height: 1.3em; font: 600 17px/1.3 -apple-system, system-ui, sans-serif; letter-spacing: -0.01em; }
+  #say .bad { color: var(--bad); font-weight: inherit; }
+  @media (prefers-reduced-motion: reduce) { #stage img { transition: none; } }
+</style>
+<main>
+  <div id="stage" aria-hidden="true">
+    <img data-pose="idle" alt="" decoding="async" src="/brand/redpanda/idle-512.webp" srcset="/brand/redpanda/idle-256.webp 256w, /brand/redpanda/idle-512.webp 512w" sizes="(max-width: 444px) 72vw, 320px">
+    <img class="blink" alt="" decoding="async" src="/brand/redpanda/blink-512.webp" srcset="/brand/redpanda/blink-256.webp 256w, /brand/redpanda/blink-512.webp 512w" sizes="(max-width: 444px) 72vw, 320px">
+    <img data-pose="measuring" alt="" decoding="async" src="/brand/redpanda/measuring-512.webp" srcset="/brand/redpanda/measuring-256.webp 256w, /brand/redpanda/measuring-512.webp 512w" sizes="(max-width: 444px) 72vw, 320px">
+    <img data-pose="cheer" alt="" decoding="async" src="/brand/redpanda/cheer-512.webp" srcset="/brand/redpanda/cheer-256.webp 256w, /brand/redpanda/cheer-512.webp 512w" sizes="(max-width: 444px) 72vw, 320px">
+    <img data-pose="worried" alt="" decoding="async" src="/brand/redpanda/worried-512.webp" srcset="/brand/redpanda/worried-256.webp 256w, /brand/redpanda/worried-512.webp 512w" sizes="(max-width: 444px) 72vw, 320px">
+    <img data-pose="sleep" alt="" decoding="async" src="/brand/redpanda/sleep-512.webp" srcset="/brand/redpanda/sleep-256.webp 256w, /brand/redpanda/sleep-512.webp 512w" sizes="(max-width: 444px) 72vw, 320px">
+  </div>
+  <p id="say" role="status"></p>
+</main>
+<script type="module" src="/idle.js"></script>

@@ -1,0 +1,30 @@
+{
+  "private": true,
+  "scripts": {
+    "build": "rolldown -c rolldown.config.ts",
+    "ci": "mise run ci",
+    "check": "biome check --write .",
+    "test": "vitest run",
+    "build:stats-demo": "rolldown ui/stats-demo.ts --file www/stats-demo/page.js --format esm --platform browser --minify"
+  },
+  "type": "module",
+  "dependencies": {
+    "@observablehq/plot": "^0.6.19"
+  },
+  "packageManager": "pnpm@10.33.0",
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.9",
+    "@hono/node-server": "^2.1.11",
+    "@types/node": "^26.6.11",
+    "dependency-cruiser": "^18.9.0",
+    "hono": "^4.13.23",
+    "knip": "^6.50.0",
+    "lit-html": "^3.3.3",
+    "range-parser": "^2.0.0",
+    "rolldown": "^1.4.0",
+    "simple-statistics": "^8.0.0",
+    "typescript": "7.1.0-beta",
+    "valibot": "^1.5.0",
+    "vitest": "^5.1.2"
+  }
+}

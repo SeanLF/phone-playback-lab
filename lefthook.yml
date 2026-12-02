@@ -1,0 +1,6 @@
+# Every check before each commit (the global hook runs this once the repo is trusted).
+pre-commit:
+  jobs:
+    - name: ci
+      run: mise run ci
+

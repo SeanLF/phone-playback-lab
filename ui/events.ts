@@ -1,0 +1,116 @@
+// What the lab records: one typed event per thing that happened, validated where it enters the
+// server (POST /events), stored as JSON lines in runs/events.jsonl and re-broadcast live (GET /events).
+// Pure data, no DOM: the pages, the server and tools/ all import it.
+import * as v from 'valibot';
+
+// Test, round and arm ids end up in URLs, file names and labels: plain identifiers only.
+const Id = v.pipe(v.string(), v.regex(/^[\w.-]{1,64}$/));
+const Text = v.pipe(v.string(), v.maxLength(300));
+const Ms = v.pipe(v.number(), v.finite());
+// Which clock timed a frame: the compositor's presentation time, or the frame callback's own time.
+const Clock = v.picklist(['presented', 'callback']);
+
+const PlannedTest = v.object({ test: Id, page: v.pipe(v.string(), v.maxLength(500)), label: Text });
+
+export const LabEvent = v.variant('type', [
+  // tools/run.ts, before the first test: the round and its tests, in the order they will run.
+  v.object({ type: v.literal('plan'), round: Id, label: Text, tests: v.pipe(v.array(PlannedTest), v.minLength(1)) }),
+  // tools/run.ts, as it sends a test page to the phone.
+  v.object({ type: v.literal('test-start'), test: Id }),
+  // The page, the moment its timer for a step starts (ui/measure.ts's 'load' and 'jump N' marks):
+  // the load (to first picture) or jump N (1-based). agoMs: how long before sending the timer started,
+  // so the Mac can place the start on its own clock despite the beacon's delay.
+  v.object({
+    type: v.literal('step-start'),
+    test: Id,
+    step: v.picklist(['load', 'jump']),
+    jump: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1))),
+    agoMs: v.optional(v.pipe(Ms, v.minValue(0))),
+  }),
+  // The page: load call to first picture (null: none within 45 s), and the jumps it will now make.
+  v.object({
+    type: v.literal('startup'),
+    test: Id,
+    arm: Id,
+    firstFrameMs: v.nullable(Ms),
+    clock: Clock,
+    duration: Ms,
+    jumps: v.array(Ms),
+  }),
+  // The page: one jump. ms is to the first picture at the target (null: none), advanceMs to the clock
+  // moving past it (null: playback never resumed, so stalled).
+  v.object({
+    type: v.literal('jump'),
+    test: Id,
+    arm: Id,
+    to: Ms,
+    ms: v.nullable(Ms),
+    advanceMs: v.nullable(Ms),
+    landed: Ms,
+    stalled: v.boolean(),
+    clock: Clock,
+    wasPaused: v.boolean(),
+    dropped: v.pipe(v.number(), v.integer()),
+  }),
+  // The page finished every jump.
+  v.object({ type: v.literal('test-done'), test: Id }),
+  // The page threw, or tools/run.ts gave up waiting for it. Jumps it never made count as failed.
+  v.object({ type: v.literal('test-failed'), test: Id, reason: Text }),
+  // The server (server/files.ts): one request for a video file, timed on the Mac. arrived is its arrival (epoch ms);
+  // the other times are ms after it: the simulated link's wait over, the first body byte handed to the socket (null:
+  // none) and the response's end. test: the page's ?r, carried on the media URL or in the Referer. Stored and
+  // streamed with ?debug=1 only, like debug.
+  v.object({
+    type: v.literal('request'),
+    id: v.pipe(v.number(), v.integer(), v.minValue(1)),
+    test: v.optional(Id),
+    path: v.pipe(v.string(), v.maxLength(300)),
+    range: v.nullable(v.pipe(v.string(), v.maxLength(100))),
+    status: v.pipe(v.number(), v.integer()),
+    arrived: Ms,
+    delayedMs: Ms,
+    firstByteMs: v.nullable(Ms),
+    endMs: Ms,
+    end: v.picklist(['ok', 'aborted', 'failed']),
+    bytes: v.pipe(v.number(), v.integer(), v.minValue(0)),
+  }),
+  // Anything else worth keeping (Service Worker traces, wake lock, visibility); not used for results.
+  v.object({
+    type: v.literal('debug'),
+    src: v.pipe(v.string(), v.regex(/^[\w-]{1,32}$/)),
+    test: v.optional(Id),
+    line: v.pipe(v.string(), v.maxLength(8192)),
+  }),
+]);
+
+export type LabEvent = v.InferOutput<typeof LabEvent>;
+export type StartupEvent = Extract<LabEvent, { type: 'startup' }>;
+export type JumpEvent = Extract<LabEvent, { type: 'jump' }>;
+// As stored and broadcast: stamped with the server's receive time (ISO 8601).
+export type Stored = LabEvent & { at: string };
+
+export type Parsed = { ok: true; event: LabEvent } | { ok: false; error: string };
+
+// Validates one event from untrusted input; the error names the first offending field.
+export function parseEvent(input: unknown): Parsed {
+  const r = v.safeParse(LabEvent, input);
+  if (r.success) return { ok: true, event: r.output };
+  const issue = r.issues[0];
+  return { ok: false, error: `${v.getDotPath(issue) ?? 'event'}: ${issue.message}` };
+}
+
+// Stored events from a JSONL file's text; lines that don't parse are skipped (a torn last line).
+export function readStored(text: string): Stored[] {
+  const out: Stored[] = [];
+  for (const line of text.split('\n')) {
+    if (!line) continue;
+    try {
+      const raw = JSON.parse(line) as { at?: unknown };
+      const r = parseEvent(raw);
+      if (r.ok && typeof raw.at === 'string') out.push({ ...r.event, at: raw.at });
+    } catch {
+      /* torn or foreign line */
+    }
+  }
+  return out;
+}

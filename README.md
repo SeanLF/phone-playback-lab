@@ -1,0 +1,149 @@
+# phone-playback-lab
+
+Measures how fast a video file on the Mac starts and seeks in iPhone Safari. The Mac only serves the file's
+bytes, as any file server would; all player work happens on the phone. Two players are compared:
+
+- **playsvideo** (`www/psvm/`): [playsvideo](https://github.com/kzahel/playsvideo), hls.js over
+  MediaSource, built from `~/Developer/playsvideo/.variants/armwin4`.
+- **Safari's player** (`www/sws/`): a Service Worker (`spikes/sw-hls/sw.ts`) turns the MKV into HLS on
+  the phone, from byte ranges, and Safari's native player plays it. It bundles playsvideo's pipeline
+  sources from `~/Developer/playsvideo/.variants/wt-br/src`; page flags (`exact=1`, `tail=exact`,
+  `stream=1`, …) are listed at the top of `ui/sws.ts` and `sw.ts`. `tail=exact` needs that checkout's
+  `tailMin` option on `RangeSource` (an uncommitted local change).
+
+## Test media
+
+`mise run media` (`tools/media.ts`, needs ffmpeg) downloads three Blender open movies from download.blender.org
+into `~/Library/Caches/phone-playback-lab/` (1.47 GB downloaded once, 1.1 GB more unzipped; `LAB_MEDIA_CACHE`
+moves it), checks each against
+the SHA-256 in `tools/media-recipes.ts`, and encodes the files below into `www/media/` (1.09 GB; git-ignored,
+never committed). `media/manifest.json` records each file's sources, licence, changes, encode settings,
+duration, size and SHA-256; the encodes are deterministic (same ffmpeg build, same bytes; a rerun warns when
+a file no longer matches). Every file is 1280×720 at 24 fps (letterboxed), stereo at 48 kHz.
+
+| File | Container | Video | Audio | Length | Size | Why |
+|---|---|---|---|---|---|---|
+| `long-h264-eac3.mkv` (default) | Matroska | H.264 | E-AC-3 | 36:59 | 722.4 MB | The seek-test file: all three films back to back, keyframes at most 4 s apart and at scene cuts, Cues at the end; long enough for the 5–25 min jumps |
+| `clip-h264-aac.mp4` | MP4, index first | H.264 | AAC | 5:00 | 86.2 MB | The common web MP4 |
+| `clip-h264-aac-frag.mp4` | MP4, fragmented | H.264 | AAC | 5:00 | 86.2 MB | No up-front sample index |
+| `clip-hevc-ac3.mkv` | Matroska | HEVC | AC-3 | 5:00 | 47.5 MB | The Service Worker path with another codec pair |
+| `clip-hevc-eac3.mp4` | MP4, index last | HEVC (`hvc1`) | E-AC-3 | 5:00 | 48.8 MB | Safari plays HEVC in MP4 only as `hvc1`; opening reads the tail |
+| `clip-av1-opus.webm` | WebM | AV1 | Opus | 5:00 | 36.9 MB | AV1 and Opus |
+| `clip-av1-aac-frag.mp4` | MP4, fragmented | AV1 | AAC | 5:00 | 38.2 MB | AV1 in fragmented MP4, which MediaSource on iPhone fails to play |
+| `audio-aac.m4a` | M4A | – | AAC | 5:00 | 6.1 MB | Audio only |
+| `audio-eac3.mka` | Matroska audio | – | E-AC-3 | 5:00 | 8.5 MB | Audio a MediaSource player must decode itself |
+| `audio-opus.webm` | WebM audio | – | Opus | 5:00 | 4.7 MB | Audio only |
+| `audio-mp3.mp3` | MP3 | – | MP3 | 5:00 | 7.2 MB | No container index at all |
+
+The clips are the first 5 minutes of Tears of Steel; the audio-only files, the first 5 minutes of Sintel.
+Codecs not listed (VP9, FLAC, DTS) can be added as recipes when a question needs them.
+
+### Attribution
+
+The test media are derived from these films, used under the Creative Commons Attribution 3.0 licence
+(<https://creativecommons.org/licenses/by/3.0/>). Changes: excerpted or joined, scaled and letterboxed to
+1280×720, sound downmixed to stereo, re-encoded (details per file in `media/manifest.json`). The licensors do
+not endorse this project.
+
+- *Sintel*: © copyright Blender Foundation | durian.blender.org
+- *Tears of Steel*: (CC) Blender Foundation | mango.blender.org
+- *Big Buck Bunny*: (c) copyright 2008, Blender Foundation | www.bigbuckbunny.org
+
+## Pieces
+
+- `serve.ts`: one Hono app on 127.0.0.1:47099 (also answers the control routes on :47100).
+  - `server/files.ts`: the files in `www/`, Range support, a simulated bad link on video files
+    (`DELAY_MS`, `JITTER_MS`, `SLOW_PCT`, `BW_KBPS` at start; `POST /ctl/link?delayMs=…` live; the
+    jitter only adds, so `--sim`'s 300 + 150 means 300–450 ms). Every video request becomes one
+    `request` event (`server/request-log.ts`): its test (the page's `?r`, which the players put on the
+    media URL), range, arrival, end of the simulated wait, first byte out, end or abort, bytes sent.
+  - `server/events.ts`: `POST /events` takes one typed event (schema: `ui/events.ts`, Valibot), appends
+    it to `runs/events.jsonl` and re-broadcasts it on `GET /events` (Server-Sent Events; `?debug=1`
+    adds debug and request events). `POST /log` still takes the HLS Service Worker's text lines, as debug events.
+  - `server/ctl.ts`: under `/ctl`; the phone's remote page holds `/ctl/events`, `POST /ctl/go?url=…`
+    loads a test page on it (`&slot=1&of=3`: into the 2nd of 3 stacked frames). Shell only: browser
+    posts are refused.
+- `www/remote.html`: open once on the phone and tap Start (keeps the screen on); tests load inside it.
+  Its pill shows the round's progress.
+- `www/idle.html`: what the phone shows between rounds: the lab's red panda, posed by the round's state
+  (`ui/idle.ts`, `ui/mood.ts`). `mise run mascot` (`tools/mascot-webp.ts`) makes its WebPs in
+  `www/brand/redpanda/` from the PNGs in `~/Developer/phone-playback-lab-brand-archive/redpanda-lab`.
+- `www/run/`: the Mac's live view of a round: standings per variant, a metro line of its tests and a
+  strip of jump times so far (`ui/run.ts`, `ui/run-view.ts`, `ui/metro.ts`, `ui/strip.ts`, `ui/standings.ts`).
+- `ui/arms.ts`: every variant's name, long and short; the live page, the comparison page and the pill use it.
+- `ui/`: page code. `measure.ts` times startup and jumps from the compositor's frame times (also as
+  User Timing measures), `report.ts` shows results on the page and sends them as events,
+  `round.ts` folds events into a round's state (pill, live page and results share it).
+- `tools/run.ts`: runs pages on the phone in order (up to 3 at once with `--concurrency`), announcing the plan and each test as events, and
+  writes `www/data/<name>.json` from the round's events; `www/compare/` charts it.
+
+## Loading ring and stats (Safari's player; not wired in yet)
+
+`ui/sw-stats-protocol.ts` defines what the HLS Service Worker will tell its page (segment plan with exact source
+bytes, requests, bytes held, hand-overs, read timings, codecs). `ui/load-progress.ts` turns that into a fraction
+and a time left, per player profile: Safari shows a picture once ~4 s of media past the jump target has arrived
+(fitted to `runs/round4.jsonl`; hls.js uncalibrated). `ui/load-ring.ts` draws it over the video, `ui/stats-overlay.ts`
+is a "stats for nerds" panel (`?stats=1`), styles in `www/sw-stats.css`. `pnpm build:stats-demo` builds
+`www/stats-demo/`, which replays five jumps (`ui/fixtures/bad-link-jumps.ts`) into both without a Service Worker.
+That fixture is synthetic: the real segment layout of the default test file (from its Cues) with request times
+from the bad link's model (`mise run fixture`, `tools/bad-link-fixture.ts`).
+
+## Run
+
+**Not buildable from a plain clone yet.** The build, type check and tests import playsvideo
+([kzahel/playsvideo](https://github.com/kzahel/playsvideo)) from a checkout next to this repo
+(`../playsvideo/.variants/wt-br`, `../playsvideo-mediabunny`), including a change that playsvideo doesn't
+have yet (the small index read). Pinning a public branch is an open issue.
+
+The control port and `/events` refuse browsers from other sites, but any device on your tailnet can call
+them with curl. The file server follows symlinks out of `www/`. Run it on a network you trust.
+
+`mise run media` first (see Test media). Pages play `media/long-h264-eac3.mkv` unless given `src=` (any file
+under `www/`, so a local file of your own works too, e.g. `src=mine.mkv`; never commit it). Without `seeks=`, a
+page jumps to 10, 20, 5, 25 and 15 min in a file of 28 min or more, and to the same fractions of 28 min in a
+shorter one (`ui/test-media.ts`).
+
+Tailscale Serve maps `/` to :47099 and `/ctl` to :47100.
+
+```sh
+mise run build
+node serve.ts &
+node tools/run.ts --name round4 --label "Simulated bad link" --sim \
+  "sws/index.html?seg=2" "psvm/index.html?src=media/long-h264-eac3.mkv&arm=current"
+```
+
+Follow it at `/run/`; `tail -f runs/events.jsonl` shows every event.
+
+### Tests at once
+
+On Wi-Fi or cellular, `--concurrency N` (1 to 3) runs up to N tests at once: the remote stacks N
+frames so every video is on screen, and each test keeps its own id, events and 150 s timeout. Tests
+start in plan order, at least `--stagger` ms apart (default 8000: a Wi-Fi test's first picture and
+first jump are over by ~6 s), and a slot is refilled as its test ends (`tools/schedule.ts`).
+`--sim` refuses N > 1: the simulated link caps each response, so tests at once would slow each other.
+
+Tests at once share the phone's radio and decoder, so check they don't change the numbers before
+trusting them: run the same 12 tests at N=1 and N=3, back to back, and compare.
+
+```sh
+P='psvm/index.html?src=media/long-h264-eac3.mkv&arm=current' S='sws/index.html?seg=2' X='sws/index.html?seg=2&exact=1'
+for n in 1 3; do
+  node tools/run.ts --name "wifi-n$n" --label "Wi-Fi, $n at once" --concurrency $n \
+    $P $S $X $X $S $P $S $X $P $X $P $S
+done
+```
+
+Then open `/compare/?data=wifi-n1` and `/compare/?data=wifi-n3`.
+
+To check the scheduling without the phone, run a second server beside the live one and a fake
+remote (`tools/fake-remote.ts`; a page's `fake=` query says how long its test takes, or `fail`/`hang`):
+
+```sh
+LAB_PORT=47199 LAB_CTL_PORT=47200 node serve.ts &
+LAB_PORT=47199 node tools/fake-remote.ts &
+LAB_PORT=47199 node tools/run.ts --name fake3 --concurrency 3 \
+  "sws/index.html?fake=20000" "sws/index.html?fake=fail" "sws/index.html?fake=hang" "sws/index.html?fake=16000"
+```
+
+`mise run ci` runs every check (Biome, tsc, knip, dependency-cruiser, file length, vitest, gitleaks)
+and the build; lefthook runs it before each commit.

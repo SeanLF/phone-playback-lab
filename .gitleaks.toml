@@ -1,0 +1,49 @@
+# Default rules; skip what is never source: dependencies, test media, run logs, build output.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Not source"
+paths = [
+  '''(^|/)node_modules/''',
+  '''(^|/)\.git/''',
+  '''\.(mkv|mka|mp4|m4a|mp3|webm|m4s|ts\.seg)$''',
+  '''^www/media/''',
+  '''^runs/''',
+  '''^phone\.log$''',
+  '''\.jsonl$''',
+  '''^www/(data|psv[^/]*|swt-src|v-[^/]*)/''',
+  '''^psv-(deb|pass|patched)/''',
+]
+
+# Public repo: nothing that names the machine, the network, the user's home or a private file.
+[[rules]]
+id = "tailnet-host"
+description = "A Tailscale MagicDNS name: use mac.your-tailnet.ts.net or a relative URL"
+regex = '''[a-z0-9-]+\.(tail[0-9a-f]{4,}|[a-z0-9-]+-[a-z0-9-]+)\.ts\.net'''
+keywords = ["ts.net"]
+[[rules.allowlists]]
+regexTarget = "match"
+regexes = ['''your-tailnet\.ts\.net''']
+
+[[rules]]
+id = "home-path"
+description = "An absolute home or scratchpad path: use a repo-relative path or <scratchpad>"
+regex = '''(/Users/[A-Za-z0-9._-]+/|/private/tmp/claude-[0-9]+/|/home/[a-z0-9._-]+/)'''
+keywords = ["/users/", "/private/tmp/claude-", "/home/"]
+
+[[rules]]
+id = "release-name"
+description = "A release-style video name (SxxEyy, WEB-DL, 1080p, group tags): test media is public CC only (mise run media)"
+regex = '''(?i)(S[0-9]{2}E[0-9]{2}|WEB-?DL|WEBRip|BluRay|HDTV|\b(720|1080|2160)p\b[^"'\n]{0,40}\.(mkv|mp4))'''
+keywords = ["e0", "e1", "e2", "web", "bluray", "hdtv", "p."]
+# The one public source named like a release: Sintel as the Blender Foundation publishes it (tools/media-recipes.ts).
+[[rules.allowlists]]
+regexTarget = "line"
+regexes = ['''Sintel\.2010\.720p\.mkv''']
+
+[[rules]]
+id = "private-media-id"
+description = "A release-group tag or an IMDb id: test media is public CC only (mise run media)"
+regex = '''(?i)(\btrix\b|\btt[0-9]{7,}\b)'''
+keywords = ["trix", "tt"]

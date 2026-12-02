@@ -1,0 +1,22 @@
+# Mistakes
+
+One row per agent mistake that Sean or a reviewer corrected. On the second occurrence, add a check and link it here.
+
+| Date | Mistake | Count | Check |
+|---|---|---|---|
+| 2026-12-01 | The harness attributed a dying page's error lines to the next test, so one player looked like it failed 10 of 12 runs. Retracted. | 1 | Run ids on every page, then typed events per test |
+| 2026-12-01 | Claimed Safari grants the screen wake lock without a tap; it refused while the page was visible. | 1 | — |
+| 2026-12-01 | `sed -i ''` on this Mac's GNU sed changed nothing and reported success. Happened twice. | 2 | AGENTS.md rule (no matcher sees a no-op edit); edit with the editor tool |
+| 2026-12-02 | `mise generate git-pre-commit` overwrote the user's global git hook; restored from git. | 1 | lefthook through the global hook's per-repo opt-in |
+| 2026-12-02 | Deleted `www/vendor` while cleaning up, which broke the baseline player's E-AC-3 decoding. | 1 | The build copies the vendor files (`copyVendor`) |
+| 2026-12-02 | A cleanup glob for old builds (`psv*`) also matched a live page (`psvm`). | 1 | — |
+| 2026-12-02 | The live run page counted first picture from when the Mac sent the test, not from when the phone started timing (23 s shown vs 19 s measured). Found by Sean. | 1 | `step-start` events from the phone |
+| 2026-12-02 | "Slowest jump" showed an interpolated 90th percentile under a name that promised the maximum. Found by Sean. | 1 | Standings tests use the true maximum |
+| 2026-12-02 | The simulated link was described as "300 ± 150 ms"; it adds 300–450 ms, never less. | 1 | — |
+| 2026-12-02 | Restarting the lab server with `pkill -f "node serve.ts"` also killed an agent's test server. | 1 | AGENTS.md rule: stop processes by PID |
+| 2026-12-02 | A round started after a page reload with no screen wake lock; the phone locked and the test froze mid-jump. Found by Sean. | 1 | Planned: preflight refuses a round unless the phone is awake |
+| 2026-12-02 | Stopping that round left the simulated bad link switched on. | 1 | Planned: abort always clears the link |
+| 2026-12-02 | The test runner scanned agent worktrees under `.claude/worktrees/` and failed on their files. | 1 | `vitest.config.ts` excludes `.claude/**` |
+| 2026-12-02 | An agent wrote to the served pages during a round it had been told to hold for. | 1 | — |
+| 2026-12-02 | The first mascot prompts produced a creepy, then a "drunk" character: features the prompt added (blush, tilt, coy pose) rather than the species. Found by Sean. | 1 | — |
+| 2026-12-02 | The pre-publish audit searched history for names and hostnames only, and missed data that fingerprints the private file: scene-cut playlists, its codec string, a release-group tag in a file name, and numbers that "scrub" commits replaced in later commits but left in earlier ones. Found by the adversarial review before any push. | 1 | gitleaks `private-media-id`; publish from a squashed history |

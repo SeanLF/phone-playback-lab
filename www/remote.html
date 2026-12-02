@@ -1,0 +1,59 @@
+<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f2f2f7">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121214">
+<title>Test remote</title>
+<link rel="icon" href="/brand/redpanda/head-512.webp" type="image/webp">
+<link rel="apple-touch-icon" href="/brand/redpanda/apple-touch-icon-180.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/lab.css">
+<style>
+  html, body { height: 100%; }
+  body { padding: 0; overscroll-behavior: none; }
+  /* One frame per slot (ui/remote.ts), stacked in equal rows so every slot's video is on screen */
+  #frames { position: fixed; inset: 0; display: flex; flex-direction: column; }
+  iframe { flex: 1 1 0; min-height: 0; width: 100%; border: 0; background: var(--bg); }
+  iframe + iframe { border-top: 1px solid var(--sep); }
+  #bar {
+    position: fixed; z-index: 2; top: calc(env(safe-area-inset-top, 0px) + 4px); left: 50%; transform: translateX(-50%);
+    max-width: calc(100% - 24px); display: flex; align-items: center; gap: 7px; padding: 5px 12px;
+    border-radius: 999px; font: 500 12px -apple-system, system-ui, sans-serif; color: var(--fg);
+    background: light-dark(rgb(250 250 252 / 0.72), rgb(31 31 34 / 0.72));
+    -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
+    box-shadow: 0 1px 6px rgb(0 0 0 / 0.15); user-select: none; -webkit-user-select: none;
+  }
+  #bar span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  #bar[data-state="connected"] #dot { background: var(--ok); }
+  #bar { --accent: light-dark(#0a66d6, #0a84ff); }
+  #bar[data-state="running"] #dot { background: var(--accent); }
+  #bar[data-state="error"] #dot { background: var(--bad); }
+  #bar span { font-variant-numeric: tabular-nums; }
+  #msg .bad { color: var(--bad); font-weight: inherit; }
+  /* Round progress: a ring that fills as the round's stops finish (ui/remote.ts sets --p, 0..1) */
+  #ring { display: none; flex: none; width: 15px; height: 15px; margin: -1px 0; rotate: -90deg; fill: none; stroke-width: 2.5; }
+  #ring .track { stroke: var(--seg); }
+  #ring .fill { stroke: var(--accent); stroke-linecap: round; stroke-dasharray: calc(var(--p, 0) * 100) 100;
+    transition: stroke-dasharray 300ms ease-out; }
+  #bar[data-progress] #ring { display: block; }
+  #bar[data-progress] #dot { display: none; }
+  #bar[data-state="done"] .fill { stroke: var(--ok); }
+  #bar[data-state="error"] #ring { display: none; }
+  #bar[data-state="error"] #dot { display: block; }
+  @media (prefers-reduced-motion: reduce) { #ring .fill { transition: none; } }
+  #arm {
+    position: fixed; inset: 0; z-index: 3; display: grid; place-content: center; gap: 4px; text-align: center;
+    padding: 24px calc(24px + env(safe-area-inset-right, 0px)) 24px calc(24px + env(safe-area-inset-left, 0px));
+    background: var(--bg);
+  }
+  #arm[hidden] { display: none; }
+  #arm .btn { margin-top: 14px; }
+</style>
+<div id="arm" hidden>
+  <h1>Playback test remote</h1>
+  <p class="lead">The Mac runs tests here. Tap once so the screen stays on.</p>
+  <button class="btn">Start</button>
+</div>
+<div id="bar" data-state="idle" role="status"><i id="dot"></i><svg id="ring" viewBox="0 0 16 16" aria-hidden="true"><circle class="track" cx="8" cy="8" r="6.5"/><circle class="fill" cx="8" cy="8" r="6.5" pathLength="100"/></svg><span id="msg">Waiting for a test…</span></div>
+<div id="frames"><iframe id="f" src="idle.html" title="Lab" allow="autoplay; fullscreen; picture-in-picture"></iframe></div>
+<script type="module" src="/remote.js"></script>
