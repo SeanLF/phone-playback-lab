@@ -1,0 +1,23 @@
+{
+  "round": "diag15",
+  "label": "Wi-Fi, phone screen recorded over USB",
+  "started": "2026-12-02T23:27:55.700Z",
+  "link": "wifi",
+  "sim": null,
+  "variants": [
+    {
+      "page": "sws/index.html?seg=2",
+      "arm": "sws2",
+      "label": "Safari"
+    }
+  ],
+  "commit": "a4f6b2abb0289e713932ea5fdfb8275c1f1147d8",
+  "device": "iPhone",
+  "media": [
+    {
+      "file": "media/long-h264-eac3.mkv",
+      "sha256": "f148d469083c25cabd514163d6c7aabd6413a6e1021bb5fa0c4d23ee74e6b965",
+      "matchesManifest": false
+    }
+  ]
+}

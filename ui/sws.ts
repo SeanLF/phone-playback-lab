@@ -74,8 +74,11 @@ export function run(main: HTMLElement, q: URLSearchParams, frameless = false): T
     try {
       const reg = await navigator.serviceWorker.register('/sws/sw.js', { scope: '/sws/' });
       await reg.update(); // pick up a rebuilt sw.js before measuring
+      // Unmounted while waiting: touch neither the video nor the clock, or the next test inherits a mark.
+      if (stopped) return;
       if (!navigator.serviceWorker.controller) {
         await new Promise((r) => navigator.serviceWorker.addEventListener('controllerchange', r, { once: true }));
+        if (stopped) return;
       }
       v.addEventListener('error', () => report.fail(`video ${v.error?.code} ${v.error?.message}`));
       const t0 = performance.now();
