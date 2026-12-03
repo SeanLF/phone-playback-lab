@@ -50,8 +50,7 @@ export function formatPage(f: Format): string {
 
 export const matrixPages = (): string[] => [...formats('mkv'), ...formats('mp4')].map(formatPage);
 
-// unmeasured: a picture, and the browser has no audio counter, so nothing says whether the sound decoded.
-export type Verdict = 'plays' | 'picture only' | 'sound only' | 'fails' | 'hangs' | 'unmeasured' | 'not run';
+export type Verdict = 'plays' | 'picture only' | 'fails' | 'hangs' | 'not run';
 
 export interface Observed {
   // Why the test failed (its test-failed reason), or null when it did not. Only some reasons say anything about the
@@ -59,33 +58,23 @@ export interface Observed {
   failure: string | null;
   // A first picture reached the screen (the startup's frame callback fired).
   picture: boolean;
-  // Bytes the decoders have produced (webkitVideoDecodedByteCount, webkitAudioDecodedByteCount); null where the browser
-  // has no such counter (desktop WebKit under Playwright has neither): then nothing says whether the sound decoded.
-  audioBytes: number | null;
-  videoBytes: number | null;
   // Jumps that never showed a picture or never resumed.
   failedJumps: number;
 }
 
 /**
- * One word for a test, from how it failed when it did. The reasons the lab itself writes: "video N …" (the video
- * element's error, ui/sws.ts) is `fails`; "No result within …" (the runner's timeout, server/runner.ts) is `hangs`;
- * "Not run: …" (the runner never started it) is `not run`. Any other reason (the page threw) says nothing about the
- * file, so the evidence decides, as for a test that did not fail. Nothing decoded and no failure is `hangs`. Picture
- * without decoded audio is `picture only`, audio without picture `sound only`; both is `plays`, unless a jump
- * failed after it, which is `hangs` (it started, then stopped). With no audio counter at all, a picture that held is
- * `unmeasured`, never `plays` or `picture only`.
+ * One word for a test. `sound` says a sound track is there (Safari's media log when given, else the audio track
+ * count: see rows). The reasons the lab writes: "video N …" (the video element's error, ui/sws.ts) is `fails`;
+ * "No result within …" (the runner's timeout) is `hangs`; "Not run: …" (the runner never started it) is `not run`.
+ * Any other reason (the page threw) says nothing about the file, so the evidence decides. No picture is `hangs`.
+ * A picture without a sound track is `picture only`; with one it is `plays`, unless a jump failed after it (`hangs`).
  */
-export function classify(o: Observed): Verdict {
+export function classify(o: Observed, sound: boolean): Verdict {
   if (o.failure?.startsWith('Not run:')) return 'not run';
   if (o.failure?.startsWith('video ')) return 'fails';
   if (o.failure?.startsWith('No result within')) return 'hangs';
-  const picture = o.picture || (o.videoBytes ?? 0) > 0;
-  const sound = (o.audioBytes ?? 0) > 0;
-  if (!picture && !sound) return 'hangs';
-  if (picture && o.audioBytes === null) return o.failedJumps > 0 ? 'hangs' : 'unmeasured';
+  if (!o.picture) return 'hangs';
   if (!sound) return 'picture only';
-  if (!picture) return 'sound only';
   return o.failedJumps > 0 ? 'hangs' : 'plays';
 }
 
@@ -96,8 +85,6 @@ function observed(t: TestState): Observed | null {
   return {
     failure: t.status === 'failed' ? (t.reason ?? '') : null,
     picture: t.startup !== null && t.startup.firstFrameMs !== null && t.startup.firstFrameMs >= 0,
-    audioBytes: t.decode?.audioBytes ?? null,
-    videoBytes: t.decode?.videoBytes ?? null,
     failedJumps: all.filter((s) => s.kind === 'jump' && s.failed).length,
   };
 }
@@ -106,64 +93,72 @@ function observed(t: TestState): Observed | null {
 export const fileOfPage = (page: string): string | null =>
   new URL(page, 'http://lab/').searchParams.get('src')?.replace(/^media\//, '') ?? null;
 
+/** The tests of a round that played matrix files, in run order, each with its file. */
+export function matrixTests(tests: TestState[]): { test: TestState; file: string }[] {
+  return tests.flatMap((test) => {
+    const file = fileOfPage(test.page);
+    return file === null ? [] : [{ test, file }];
+  });
+}
+
+// Where a row's sound verdict came from: Safari's media log, or the audio track count.
+type SoundSource = "Safari's media log" | 'audio track count';
+
 export interface Row {
   file: string;
   verdict: Verdict;
+  sound: SoundSource;
   firstPictureMs: number | null;
-  audioBytes: number | null;
-  videoBytes: number | null;
   audioTracks: number | null;
   muted: boolean | null;
   // Why the test failed, when it did.
   why: string | null;
 }
 
-/** One row per test of a round that played matrix files, in run order; a test that said nothing is `not run`. */
-export function rows(tests: TestState[]): Row[] {
-  return tests.flatMap((t) => {
-    const file = fileOfPage(t.page);
-    if (file === null) return [];
+/**
+ * One row per test of a round that played matrix files, in run order; a test that said nothing is `not run`.
+ * `media`, one per matrix test (soundByTest), is the sound from Safari's media log; a null entry, or none given,
+ * takes the audio track count.
+ */
+export function rows(tests: TestState[], media: (SoundVerdict | null)[] = []): Row[] {
+  return matrixTests(tests).map(({ test: t, file }, i) => {
     const o = observed(t);
-    return [
-      {
-        file,
-        verdict: o ? classify(o) : 'not run',
-        firstPictureMs: o?.picture ? (t.startup?.firstFrameMs ?? null) : null,
-        audioBytes: t.decode?.audioBytes ?? null,
-        videoBytes: t.decode?.videoBytes ?? null,
-        audioTracks: t.decode?.audioTracks ?? null,
-        muted: t.decode?.muted ?? null,
-        why: t.status === 'failed' ? t.reason : null,
-      },
-    ];
+    const fromLog = media[i] ?? null;
+    const sound = fromLog !== null ? fromLog === 'sound' : (t.decode?.audioTracks ?? 0) > 0;
+    return {
+      file,
+      verdict: o ? classify(o, sound) : 'not run',
+      sound: fromLog !== null ? "Safari's media log" : 'audio track count',
+      firstPictureMs: o?.picture ? (t.startup?.firstFrameMs ?? null) : null,
+      audioTracks: t.decode?.audioTracks ?? null,
+      muted: t.decode?.muted ?? null,
+      why: t.status === 'failed' ? t.reason : null,
+    };
   });
 }
 
 const cell = (n: number | null) => (n === null ? '?' : n.toLocaleString('en-US'));
 
-/** The rows as a Markdown table for docs/formats.md; `sounds`, one per row, adds Safari's sound column. */
-export function markdownRows(rs: Row[], sounds?: (SoundVerdict | null)[]): string {
-  const head = ['File', 'Verdict', 'First picture (ms)', 'Audio bytes', 'Video bytes', 'Audio tracks', 'Muted'];
-  if (sounds) head.push("Sound (Safari's player)");
+/** The rows as a Markdown table for docs/formats.md. */
+export function markdownRows(rs: Row[]): string {
+  const head = ['File', 'Verdict', 'Sound evidence', 'First picture (ms)', 'Audio tracks', 'Muted'];
   const lines = [`| ${head.join(' | ')} |`, `|${head.map(() => '---').join('|')}|`];
-  rs.forEach((r, i) => {
+  for (const r of rs) {
     const cells = [
       r.file,
       `${r.verdict}${r.why ? ` (${r.why})` : ''}`,
+      r.sound,
       cell(r.firstPictureMs),
-      cell(r.audioBytes),
-      cell(r.videoBytes),
       cell(r.audioTracks),
       r.muted === null ? '?' : r.muted ? 'yes' : 'no',
     ];
-    if (sounds) cells.push(sounds[i] ?? '?');
     lines.push(`| ${cells.join(' | ')} |`);
-  });
+  }
   return lines.join('\n');
 }
 
-// Safari's own media log (tools/media-log.ts): the evidence of sound on the iPhone, where no decoded-byte counter
-// exists. WebKit prints one console line per event; an element's lines name it by its id in parentheses.
+// Safari's own media log (tools/media-log.ts): the evidence of sound on the iPhone, which exposes no decoded-audio
+// counter. WebKit prints one console line per event; an element's lines name it by its id in parentheses.
 export interface LogEntry {
   text: string;
 }

@@ -15,47 +15,40 @@ import {
 } from './formats.ts';
 import { reduce } from './round.ts';
 
-const seen: Observed = { failure: null, picture: true, audioBytes: 90_000, videoBytes: 4_000_000, failedJumps: 0 };
+const seen: Observed = { failure: null, picture: true, failedJumps: 0 };
 
 describe('classify', () => {
-  it('plays: a picture and decoded sound, every jump resumed', () => {
-    expect(classify(seen)).toBe('plays');
+  it('plays: a picture and a sound track, every jump resumed', () => {
+    expect(classify(seen, true)).toBe('plays');
   });
-  it('picture only: the picture came and the audio counter says nothing decoded', () => {
-    expect(classify({ ...seen, audioBytes: 0 })).toBe('picture only');
+  it('picture only: the picture came and there is no sound track', () => {
+    expect(classify(seen, false)).toBe('picture only');
   });
-  it('unmeasured: a picture and no audio counter in the browser, so the sound is not known; a failed jump still hangs', () => {
-    expect(classify({ ...seen, audioBytes: null })).toBe('unmeasured');
-    expect(classify({ ...seen, audioBytes: null, failedJumps: 1 })).toBe('hangs');
+  it('hangs with no first picture, sound or not', () => {
+    expect(classify({ ...seen, picture: false }, true)).toBe('hangs');
+    expect(classify({ ...seen, picture: false }, false)).toBe('hangs');
   });
-  it('sound only: audio decoded, no first picture and no decoded video', () => {
-    expect(classify({ ...seen, picture: false, videoBytes: 0 })).toBe('sound only');
+  it('hangs when a jump never resumed after a picture with sound, and says picture only without sound', () => {
+    expect(classify({ ...seen, failedJumps: 1 }, true)).toBe('hangs');
+    expect(classify({ ...seen, failedJumps: 1 }, false)).toBe('picture only');
   });
-  it('a decoded video byte count shows a picture even when no frame callback fired (#29)', () => {
-    expect(classify({ ...seen, picture: false })).toBe('plays');
-  });
-  it('fails on the video error, whatever decoded before it', () => {
-    expect(classify({ ...seen, failure: 'video 3 Media failed to decode' })).toBe('fails');
+  it('fails on the video error, whatever the sound', () => {
+    expect(classify({ ...seen, failure: 'video 3 Media failed to decode' }, true)).toBe('fails');
   });
   it('hangs on the runner timeout and is not run when the runner never started it, whatever the evidence', () => {
-    expect(classify({ ...seen, failure: 'No result within 90 s.' })).toBe('hangs');
-    expect(classify({ ...seen, failure: 'Not run: the phone went away' })).toBe('not run');
+    expect(classify({ ...seen, failure: 'No result within 90 s.' }, true)).toBe('hangs');
+    expect(classify({ ...seen, failure: 'Not run: the phone went away' }, true)).toBe('not run');
   });
   it('lets the evidence decide when the page threw for some other reason', () => {
-    expect(classify({ ...seen, failure: 'TypeError: x is undefined', failedJumps: 2 })).toBe('hangs');
-    expect(classify({ ...seen, failure: 'TypeError: x is undefined', audioBytes: 0 })).toBe('picture only');
-  });
-  it('hangs when nothing decoded and nothing errored, or when it played and a jump never resumed', () => {
-    expect(classify({ failure: null, picture: false, audioBytes: 0, videoBytes: 0, failedJumps: 0 })).toBe('hangs');
-    expect(classify({ ...seen, failedJumps: 1 })).toBe('hangs');
+    expect(classify({ ...seen, failure: 'TypeError: x is undefined', failedJumps: 2 }, true)).toBe('hangs');
+    expect(classify({ ...seen, failure: 'TypeError: x is undefined' }, false)).toBe('picture only');
   });
 });
 
 describe('classify, over reasons and evidence', () => {
   const evidence = fc.record({
     picture: fc.boolean(),
-    audioBytes: fc.option(fc.nat(), { nil: null }),
-    videoBytes: fc.option(fc.nat(), { nil: null }),
+    sound: fc.boolean(),
     failedJumps: fc.nat({ max: 4 }),
   });
   const suffix = fc.string({ maxLength: 40 });
@@ -63,25 +56,36 @@ describe('classify, over reasons and evidence', () => {
   it("the lab's own reasons decide by their prefix alone", () => {
     fc.assert(
       fc.property(evidence, suffix, (e, x) => {
-        expect(classify({ ...e, failure: `video ${x}` })).toBe('fails');
-        expect(classify({ ...e, failure: `No result within ${x}` })).toBe('hangs');
-        expect(classify({ ...e, failure: `Not run: ${x}` })).toBe('not run');
+        const { sound, ...o } = e;
+        expect(classify({ ...o, failure: `video ${x}` }, sound)).toBe('fails');
+        expect(classify({ ...o, failure: `No result within ${x}` }, sound)).toBe('hangs');
+        expect(classify({ ...o, failure: `Not run: ${x}` }, sound)).toBe('not run');
       }),
     );
   });
   it('any other reason gives the verdict the evidence gives alone', () => {
     fc.assert(
       fc.property(evidence, other, (e, why) => {
-        expect(classify({ ...e, failure: why })).toBe(classify({ ...e, failure: null }));
+        const { sound, ...o } = e;
+        expect(classify({ ...o, failure: why }, sound)).toBe(classify({ ...o, failure: null }, sound));
       }),
     );
   });
-  it('plays needs a picture, decoded audio and no failed jump, and nothing else gives it', () => {
+  it('plays needs a picture, a sound track and no failed jump, and nothing else gives it', () => {
     fc.assert(
       fc.property(evidence, fc.option(other, { nil: null }), (e, why) => {
-        const sound = (e.audioBytes ?? 0) > 0;
-        const picture = e.picture || (e.videoBytes ?? 0) > 0;
-        expect(classify({ ...e, failure: why }) === 'plays').toBe(picture && sound && e.failedJumps === 0);
+        const { sound, ...o } = e;
+        expect(classify({ ...o, failure: why }, sound) === 'plays').toBe(o.picture && sound && o.failedJumps === 0);
+      }),
+    );
+  });
+  it('is never a word outside the five', () => {
+    fc.assert(
+      fc.property(evidence, fc.option(other, { nil: null }), (e, why) => {
+        const { sound, ...o } = e;
+        expect(['plays', 'picture only', 'fails', 'hangs', 'not run']).toContain(
+          classify({ ...o, failure: why }, sound),
+        );
       }),
     );
   });
@@ -123,29 +127,11 @@ describe('rows', () => {
     },
     { type: 'test-start', test: 't0' },
     { type: 'startup', test: 't0', arm: 'x', firstFrameMs: 800, clock: 'presented', duration: 60, jumps: [20, 40] },
-    {
-      type: 'decode',
-      test: 't0',
-      arm: 'x',
-      audioBytes: 500_000,
-      videoBytes: 9_000_000,
-      audioTracks: 1,
-      muted: true,
-      atSec: 2.6,
-    },
+    { type: 'decode', test: 't0', arm: 'x', audioTracks: 1, muted: true, atSec: 2.6 },
     { type: 'test-done', test: 't0' },
     { type: 'test-start', test: 't1' },
     { type: 'startup', test: 't1', arm: 'x', firstFrameMs: 900, clock: 'presented', duration: 60, jumps: [] },
-    {
-      type: 'decode',
-      test: 't1',
-      arm: 'x',
-      audioBytes: 0,
-      videoBytes: 9_000_000,
-      audioTracks: 1,
-      muted: true,
-      atSec: 2.6,
-    },
+    { type: 'decode', test: 't1', arm: 'x', audioTracks: 0, muted: true, atSec: 2.6 },
     { type: 'test-start', test: 't2' },
     { type: 'test-failed', test: 't2', reason: 'video 4 not supported' },
   ];
@@ -159,10 +145,26 @@ describe('rows', () => {
       ['fmt-vp9-aac.mkv', 'not run'],
     ]);
   });
+  it('takes the sound from the audio track count unless the media log gives it', () => {
+    expect(rows(round?.tests ?? []).map((r) => r.sound)).toEqual([
+      'audio track count',
+      'audio track count',
+      'audio track count',
+      'audio track count',
+    ]);
+    const withLog = rows(round?.tests ?? [], ['sound', null, null, null]);
+    expect(withLog.map((r) => [r.verdict, r.sound])).toEqual([
+      ['hangs', "Safari's media log"],
+      ['picture only', 'audio track count'],
+      ['fails', 'audio track count'],
+      ['not run', 'audio track count'],
+    ]);
+    expect(rows(round?.tests ?? [], ['sound', 'sound'])[1]?.verdict).toBe('plays');
+  });
   it('writes Markdown rows with the failure reason and ? for what was not measured', () => {
     const md = markdownRows(rows(round?.tests ?? []));
-    expect(md).toContain('| fmt-av1-aac.mkv | fails (video 4 not supported) | ? | ? | ? | ? | ? |');
-    expect(md).toContain('| fmt-hevc-aac.mkv | picture only | 900 | 0 | 9,000,000 | 1 | yes |');
+    expect(md).toContain('| fmt-av1-aac.mkv | fails (video 4 not supported) | audio track count | ? | ? | ? |');
+    expect(md).toContain('| fmt-hevc-aac.mkv | picture only | audio track count | 900 | 0 | yes |');
   });
   it('knows a file from its page, and a page without one has none', () => {
     expect(fileOfPage('direct/index.html?src=media/fmt-h264-aac.mp4&seeks=20,40')).toBe('fmt-h264-aac.mp4');

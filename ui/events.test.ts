@@ -59,18 +59,16 @@ describe('decode', () => {
     type: 'decode',
     test: 't1',
     arm: 'x',
-    audioBytes: 1200,
-    videoBytes: 0,
     audioTracks: 1,
     muted: true,
     atSec: 2.6,
   };
-  it('takes decoded byte counts and tracks, null where the browser has none', () => {
+  it('takes the audio track count, null where the browser does not say', () => {
     expect(parseEvent(ok)).toEqual({ ok: true, event: ok });
-    expect(parseEvent({ ...ok, audioBytes: null, videoBytes: null, audioTracks: null }).ok).toBe(true);
+    expect(parseEvent({ ...ok, audioTracks: null }).ok).toBe(true);
   });
-  it('refuses negative or fractional counts and a missing muted flag', () => {
-    for (const bad of [{ audioBytes: -1 }, { videoBytes: 1.5 }, { audioTracks: -1 }, { muted: undefined }])
+  it('refuses a negative or fractional track count and a missing muted flag', () => {
+    for (const bad of [{ audioTracks: -1 }, { audioTracks: 1.5 }, { muted: undefined }])
       expect(parseEvent({ ...ok, ...bad }).ok).toBe(false);
   });
 });

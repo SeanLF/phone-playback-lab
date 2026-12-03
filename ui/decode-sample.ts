@@ -1,10 +1,8 @@
-// What Safari's decoders have produced so far, from the counters it puts on the video element (#15): a first
-// picture does not say the sound decoded. A counter the browser lacks reads as null, not zero.
+// What Safari's player reports after the first 2.5 s of play (#15): its audio tracks and the element's muted flag.
+// A first picture does not say the sound is there; the track count does. Null where the browser does not say.
 import type { DecodeEvent } from './events.ts';
 
 export interface Decoded {
-  webkitAudioDecodedByteCount?: unknown;
-  webkitVideoDecodedByteCount?: unknown;
   audioTracks?: { length?: unknown };
   muted: boolean;
   currentTime: number;
@@ -15,8 +13,6 @@ const count = (x: unknown): number | null =>
 
 export function decodeSample(v: Decoded): Omit<DecodeEvent, 'type' | 'test' | 'arm'> {
   return {
-    audioBytes: count(v.webkitAudioDecodedByteCount),
-    videoBytes: count(v.webkitVideoDecodedByteCount),
     audioTracks: count(v.audioTracks?.length),
     muted: v.muted,
     atSec: Math.round(v.currentTime * 1000) / 1000,

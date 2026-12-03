@@ -45,15 +45,13 @@ export const LabEvent = v.variant('type', [
     duration: Ms,
     jumps: v.array(Ms),
   }),
-  // The page, once, after the first 2.5 s of playing: what Safari's decoders have produced, to tell sound
-  // from silence (a picture alone does not say the audio decoded). Bytes and tracks are null where the browser has
-  // no such counter. muted: the video element's own flag (the pages play muted unless ?muted=0).
+  // The page, once, after the first 2.5 s of playing: the audio tracks Safari's player has (a picture alone does not
+  // say the sound is there; 0 for DTS and TrueHD in MP4). Null where the browser does not say.
+  // muted: the video element's own flag (the pages play muted unless ?muted=0).
   v.object({
     type: v.literal('decode'),
     test: Id,
     arm: Id,
-    audioBytes: v.nullable(v.pipe(v.number(), v.integer(), v.minValue(0))),
-    videoBytes: v.nullable(v.pipe(v.number(), v.integer(), v.minValue(0))),
     audioTracks: v.nullable(v.pipe(v.number(), v.integer(), v.minValue(0))),
     muted: v.boolean(),
     atSec: Ms,

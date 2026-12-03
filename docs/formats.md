@@ -1,8 +1,7 @@
 # Which formats the iPhone plays, and how (#15)
 
 The question per format: does repackaging alone play it? The worker remuxes every codec into fMP4 HLS and never
-transcodes; it assumes AC-3, E-AC-3, Opus and FLAC play natively, untested. The results below are from round
-formats2; the picture and sound columns come from that round's events and Safari's media log.
+transcodes; it assumes AC-3, E-AC-3, Opus and FLAC play natively, untested. The results below are from round formats2.
 
 ## The media
 
@@ -26,25 +25,37 @@ node tools/formats-report.ts runs/NAME.jsonl --media-log runs/NAME.media.jsonl
 
 ## Telling sound from silence
 
-The iPhone's Safari exposes no decoded-audio counters: in rounds formats1 and formats2 every row's audio bytes are
-`?`. The evidence is Safari's own media log, which `tools/media-log.ts` captures over USB. Each `<video>` element's
-lines carry its id; `soundVerdict` (`ui/formats.ts`) reads two kinds of them. An audio track created with its codec
-named (`addAudioTrack(…) id: 16, mp4a.40.2`) is sound. A `DecodeError`, a `FormatError` or "not supported" is a failure.
+The iPhone's Safari exposes no decoded-audio byte counter, and no browser the lab tests does (formats1 and formats2 read
+none), so no verdict uses one. Sound comes from two sources, the first when the round has it:
 
-Safari drops audio it cannot decode: DTS and TrueHD in MP4 create no audio track, and the picture plays silently.
-Players map to the round's tests by order, one player per test; if the counts differ, the report maps nothing and says so.
+- Safari's media log (`--media-log`). WebKit prints each `<video>` element's lines with its id. An audio track created
+  with its codec named (`addAudioTrack(…) id: 16, mp4a.40.2`) is sound. A `DecodeError`, `FormatError` or "not supported"
+  line means Safari's player failed the file, so no sound counts (`ui/formats.ts`, `soundVerdict`).
+- The audio track count from the test page (`audioTracks.length`, read once after 2.5 s of play, `ui/decode-sample.ts`).
+  It needs no USB: zero tracks is no sound.
+
+The two agree on every row of formats2. Safari drops audio it cannot decode: DTS and TrueHD in MP4 create no audio track,
+and the picture plays silently.
+
+| Word | When |
+|---|---|
+| plays | a first picture, a sound track, and every jump resumed |
+| picture only | a first picture and no sound track |
+| fails | the video's own error (reason starts `video `) |
+| hangs | no first picture; or a jump never resumed after a picture with sound; or the runner's timeout (`No result within`) |
+| not run | the runner never started it (`Not run:`), or the test said nothing |
 
 ## What the words mean for a format
 
 - Native: the MP4 row on `direct/index.html` is `plays`.
 - Repackaging alone: the Matroska row through the Service Worker is `plays`.
-- Needs decode, or unsupported: the row is anything else in both containers. Which of the two takes a decoder
-  that exists for the browser, which this round does not test.
+- Needs decode, or unsupported: any other word, in either container. Which of the two takes a decoder that exists for
+  the browser, which this round does not test.
 
 ## Results
 
 Round formats2 (`runs/formats2.jsonl`; media log `tools/fixtures/formats2-media-log.jsonl.gz`, captured from the phone
-and stripped of its host name). The table is `tools/formats-report.ts`'s output.
+with its host name replaced). The table is `tools/formats-report.ts`'s output.
 
 Through the worker (Matroska):
 
@@ -57,26 +68,26 @@ Direct (MP4):
 - AAC, AC-3, E-AC-3, Opus and FLAC sound tracks are created.
 - DTS and TrueHD: no audio track, and the picture plays silently.
 
-| File | Verdict | First picture (ms) | Audio bytes | Video bytes | Audio tracks | Muted | Sound (Safari's player) |
-|---|---|---|---|---|---|---|---|
-| fmt-h264-aac.mkv | unmeasured | 204 | ? | ? | 1 | yes | sound |
-| fmt-hevc-aac.mkv | unmeasured | 198 | ? | ? | 1 | yes | sound |
-| fmt-av1-aac.mkv | unmeasured | 214 | ? | ? | 1 | yes | sound |
-| fmt-vp9-aac.mkv | unmeasured | 210 | ? | ? | 1 | yes | sound |
-| fmt-h264-ac3.mkv | unmeasured | 219 | ? | ? | 1 | yes | sound |
-| fmt-h264-eac3.mkv | unmeasured | 207 | ? | ? | 1 | yes | sound |
-| fmt-h264-opus.mkv | unmeasured | 206 | ? | ? | 1 | yes | sound |
-| fmt-h264-vorbis.mkv | fails (video 3 Media failed to decode) | ? | ? | ? | ? | ? | fails |
-| fmt-h264-flac.mkv | unmeasured | 245 | ? | ? | 1 | yes | sound |
-| fmt-h264-dts.mkv | fails (video 3 Media failed to decode) | ? | ? | ? | ? | ? | fails |
-| fmt-h264-truehd.mkv | fails (video 3 Media failed to decode) | ? | ? | ? | ? | ? | fails |
-| fmt-h264-aac.mp4 | unmeasured | 180 | ? | ? | 1 | yes | sound |
-| fmt-hevc-aac.mp4 | unmeasured | 170 | ? | ? | 1 | yes | sound |
-| fmt-av1-aac.mp4 | unmeasured | 176 | ? | ? | 1 | yes | sound |
-| fmt-vp9-aac.mp4 | fails (video 4 ) | ? | ? | ? | ? | ? | fails |
-| fmt-h264-ac3.mp4 | unmeasured | 171 | ? | ? | 1 | yes | sound |
-| fmt-h264-eac3.mp4 | unmeasured | 166 | ? | ? | 1 | yes | sound |
-| fmt-h264-opus.mp4 | unmeasured | 159 | ? | ? | 1 | yes | sound |
-| fmt-h264-flac.mp4 | unmeasured | 164 | ? | ? | 1 | yes | sound |
-| fmt-h264-dts.mp4 | unmeasured | 155 | ? | ? | 0 | yes | no sound track |
-| fmt-h264-truehd.mp4 | unmeasured | 184 | ? | ? | 0 | yes | no sound track |
+| File | Verdict | Sound evidence | First picture (ms) | Audio tracks | Muted |
+|---|---|---|---|---|---|
+| fmt-h264-aac.mkv | plays | Safari's media log | 204 | 1 | yes |
+| fmt-hevc-aac.mkv | plays | Safari's media log | 198 | 1 | yes |
+| fmt-av1-aac.mkv | plays | Safari's media log | 214 | 1 | yes |
+| fmt-vp9-aac.mkv | plays | Safari's media log | 210 | 1 | yes |
+| fmt-h264-ac3.mkv | plays | Safari's media log | 219 | 1 | yes |
+| fmt-h264-eac3.mkv | plays | Safari's media log | 207 | 1 | yes |
+| fmt-h264-opus.mkv | plays | Safari's media log | 206 | 1 | yes |
+| fmt-h264-vorbis.mkv | fails (video 3 Media failed to decode) | Safari's media log | ? | ? | ? |
+| fmt-h264-flac.mkv | plays | Safari's media log | 245 | 1 | yes |
+| fmt-h264-dts.mkv | fails (video 3 Media failed to decode) | Safari's media log | ? | ? | ? |
+| fmt-h264-truehd.mkv | fails (video 3 Media failed to decode) | Safari's media log | ? | ? | ? |
+| fmt-h264-aac.mp4 | plays | Safari's media log | 180 | 1 | yes |
+| fmt-hevc-aac.mp4 | plays | Safari's media log | 170 | 1 | yes |
+| fmt-av1-aac.mp4 | plays | Safari's media log | 176 | 1 | yes |
+| fmt-vp9-aac.mp4 | fails (video 4 ) | Safari's media log | ? | ? | ? |
+| fmt-h264-ac3.mp4 | plays | Safari's media log | 171 | 1 | yes |
+| fmt-h264-eac3.mp4 | plays | Safari's media log | 166 | 1 | yes |
+| fmt-h264-opus.mp4 | plays | Safari's media log | 159 | 1 | yes |
+| fmt-h264-flac.mp4 | plays | Safari's media log | 164 | 1 | yes |
+| fmt-h264-dts.mp4 | picture only | Safari's media log | 155 | 0 | yes |
+| fmt-h264-truehd.mp4 | picture only | Safari's media log | 184 | 0 | yes |
