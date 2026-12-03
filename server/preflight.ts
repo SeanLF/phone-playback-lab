@@ -37,7 +37,14 @@ const SCREEN = {
 
 // Each check: why it refuses, or null when it passes. The phone's checks only apply once it is connected.
 const CHECKS: Record<Check, (f: Facts, p: PhoneState | undefined) => string | null> = {
-  phone: (f, p) => (p ? null : `No phone "${f.to}" is connected: open the remote on it.`),
+  phone: (f, p) => {
+    if (p) return null;
+    // A stream open but no answer: its network is gone (asleep, out of range, VPN tunnel suspended).
+    const quiet = f.phone?.quietMs;
+    if (quiet != null)
+      return `The phone hasn't answered for ${Math.round(quiet / 1000)} s: unlock it and check its network.`;
+    return `No phone "${f.to}" is connected: open the remote on it.`;
+  },
   awake: (_, p) => (!p || p.screen === 'awake' ? null : SCREEN[p.screen ?? 'unknown']),
   build: (f) => {
     if (f.built === null) return 'The pages in www/ have no build stamp: run `mise run build`.';

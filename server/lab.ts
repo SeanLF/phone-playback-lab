@@ -12,7 +12,7 @@ import { controlRoutes } from './control.ts';
 import { eventRoutes } from './events.ts';
 import { fileRoutes, type Link } from './files.ts';
 import { allowedHosts } from './hosts.ts';
-import { phones } from './phones.ts';
+import { HEARTBEAT, phones } from './phones.ts';
 import { rowsFromEvents, summarize } from './results.ts';
 import { runner, SIM } from './runner.ts';
 import type { RunnerDeps } from './runner-types.ts';
@@ -32,6 +32,9 @@ export interface LabOptions {
   uncommitted?: () => boolean;
   pageTimeoutMs?: number;
   wakeTimeoutMs?: number;
+  // How often the phones are pinged, and how long one may go without answering (server/phones.ts).
+  pingMs?: number;
+  silentMs?: number;
   // Which Host headers are served (default: this Mac's own names).
   hosts?: MiddlewareHandler;
 }
@@ -59,7 +62,10 @@ function saver(o: LabOptions): RunnerDeps['save'] {
 
 export function lab(o: LabOptions): { app: Hono; control: Hono } {
   const events = eventRoutes(join(o.runs, 'events.jsonl'));
-  const ph = phones(events.record);
+  const ph = phones(events.record, {
+    pingMs: o.pingMs ?? HEARTBEAT.pingMs,
+    silentMs: o.silentMs ?? HEARTBEAT.silentMs,
+  });
   events.subscribe(ph.observe);
   const run = runner({
     phones: ph,

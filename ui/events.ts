@@ -70,8 +70,9 @@ export const LabEvent = v.variant('type', [
   // A test page, before anything else it sends: the build of the page sources it came from. The runner
   // fails a test whose page is from another build than its round's, or that never says.
   v.object({ type: v.literal('test-build'), test: Id, build: Hash }),
-  // The server (server/phones.ts): a phone's control stream opened, or its last one closed.
-  v.object({ type: v.literal('connection'), phone: Id, state: v.picklist(['open', 'closed']) }),
+  // The server (server/phones.ts): a phone connected (its control stream opened, or it answered again
+  // after going silent), its last stream closed, or it stopped answering the Mac's pings with a stream open.
+  v.object({ type: v.literal('connection'), phone: Id, state: v.picklist(['open', 'closed', 'silent']) }),
   // The page finished every jump.
   v.object({ type: v.literal('test-done'), test: Id }),
   // The page threw, or tools/run.ts gave up waiting for it. Jumps it never made count as failed.

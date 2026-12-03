@@ -1,7 +1,7 @@
 // Runs a round of test pages on a phone, in plan order, up to `concurrency` at once (server/schedule.ts),
 // inside the server, so abort always reaches it. A test ends with its page's test-done or test-failed, or
 // after pageTimeoutMs; it fails at once if its page is stale (server/build-stamp.ts). If the phone's screen
-// goes off or its remote disconnects, the running tests are recorded as interrupted and re-queued at the
+// goes off or its remote disconnects or stops answering, the running tests are recorded as interrupted and re-queued at the
 // end, and nothing starts until the phone is back (or the round fails after wakeTimeoutMs). However a
 // round ends, the link is cleared and the phone idled.
 import { randomBytes } from 'node:crypto';
@@ -9,6 +9,7 @@ import type { LabEvent, Stored } from '../ui/events.ts';
 import type { Summary } from '../ui/results-data.ts';
 import { stalePage } from './build-stamp.ts';
 import type { Link } from './files.ts';
+import type { PhoneState } from './phones.ts';
 import { preflight, type Refusal } from './preflight.ts';
 import type { Last, Run, RunnerDeps, Spec } from './runner-types.ts';
 import { type Decision, decide, ended, slots, started } from './schedule.ts';
@@ -16,6 +17,15 @@ import { type Decision, decide, ended, slots, started } from './schedule.ts';
 // The simulated bad link: 300–450 ms per request, 15 Mbit/s per response.
 export const SIM: Link = { delayMs: 300, jitterMs: 150, slowPct: 0, bwKbps: 15_000 };
 const CLEAR: Link = { delayMs: 0, jitterMs: 0, slowPct: 0, bwKbps: 0 };
+
+// Why a running test can't go on on this phone, or null when it can.
+const lostWhy = (p: PhoneState | undefined): string | null => {
+  if (p?.connected && p.screen === 'hidden') return "The phone's screen went off.";
+  if (p?.connected) return null;
+  // A stream still open: the phone went silent (server/phones.ts).
+  if (p?.quietMs != null) return `Lost the phone: no reply for ${Math.round(p.quietMs / 1000)} s.`;
+  return "The phone's remote lost its connection.";
+};
 
 const newTest = (n: number) => `t${n}-${randomBytes(3).toString('hex')}`;
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -109,12 +119,15 @@ export function runner(d: RunnerDeps) {
       };
     });
 
-  // Whether the phone can take a new test (connected, screen kept on). A phone whose screen went off or
-  // whose remote disconnected interrupts the running tests; one not ready for wakeTimeoutMs fails the round.
+  // Whether the phone can take a new test (connected, screen kept on). A phone whose screen went off, whose
+  // remote disconnected or stopped answering interrupts the running tests; one not ready for wakeTimeoutMs
+  // fails the round.
   function phoneReady(r: Run, now: number): boolean {
     const p = d.phones.get(r.spec.to);
-    const lost = !p?.connected ? 'remote lost its connection' : p.screen === 'hidden' ? 'screen went off' : null;
-    if (lost && r.running.size) interrupt(r, `The phone's ${lost}.`);
+    if (r.running.size) {
+      const lost = lostWhy(p);
+      if (lost) interrupt(r, lost);
+    }
     const ready = p?.connected === true && p.screen === 'awake';
     r.pausedAt = ready ? null : (r.pausedAt ?? now);
     if (r.pausedAt !== null && now - r.pausedAt >= d.wakeTimeoutMs)

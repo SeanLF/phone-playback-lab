@@ -9,8 +9,10 @@
 // page into a slot unloads what was there, as an iframe does: its pending events are dropped. A page asked
 // for with frame=0 runs "without an iframe" by the remote's own rule (ui/slots.ts mount): refused with a
 // test-failed, as the remote does, unless the fake remote is at /sws/remote.html (path) and alone; else
-// run alone, its arm marked -frameless, and unmounted by whatever comes next. Prints
-// every control message, and flags a test loaded over one still running. Tests use fakeRemote().
+// run alone, its arm marked -frameless, and unmounted by whatever comes next. It answers the Mac's pings
+// (POST /ctl/alive), as the remote does, until it goes silent: a phone whose network vanished without
+// closing its stream. Prints every control message, and flags a test loaded over one still running. Tests
+// use fakeRemote().
 import { parseArgs } from 'node:util';
 import type { LabEvent } from '../ui/events.ts';
 import { type Go, mount, type Placement, placement } from '../ui/slots.ts';
@@ -39,14 +41,19 @@ export interface FakeRemote {
   screen: (state: Screen) => Promise<void>;
   // Drops the control stream, as a phone losing its connection.
   close: () => void;
+  // The phone's network vanishes (true) with its stream left open, as a suspended tunnel does: it stops
+  // answering pings and sending events, and its pages' pending events are lost. false: it is back.
+  silent: (on: boolean) => void;
 }
 
 export async function fakeRemote(server: string, o: FakeRemoteOptions): Promise<FakeRemote> {
   const id = o.id ?? 'phone';
   const log = o.log ?? (() => {});
+  let silent = false;
   const built = async () => (await (await fetch(`${server}/build.json`)).json()) as { build: string; shell: string };
-  const emit = (event: LabEvent) =>
-    fetch(`${server}/events`, {
+  const emit = async (event: LabEvent) => {
+    if (silent) return log(`event lost (silent): ${event.type}`);
+    await fetch(`${server}/events`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(event),
@@ -57,6 +64,13 @@ export async function fakeRemote(server: string, o: FakeRemoteOptions): Promise<
       // The server stopped (a test ended): like a beacon, the event is lost.
       (e: unknown) => log(`event lost: ${e instanceof Error ? e.message : String(e)}`),
     );
+  };
+  const answer = () => {
+    if (!silent)
+      fetch(`${server}/ctl/alive?id=${id}`, { method: 'POST', headers: { origin: server } }).catch(() =>
+        log('answer lost'),
+      );
+  };
 
   // What each slot shows: its test (null for any other page) and the timers that will send its events.
   interface Shown {
@@ -155,6 +169,15 @@ export async function fakeRemote(server: string, o: FakeRemoteOptions): Promise<
   await emit({ type: 'remote', phone: id, shell: o.shell ?? (await built()).shell });
   await emit({ type: 'screen', phone: id, state: o.screen ?? 'awake' });
   const body = res.body;
+  // The SSE event's name: messages carry pages; pings ask for an answer.
+  let event = 'message';
+  const read = (line: string) => {
+    if (line === '') event = 'message';
+    else if (line.startsWith('event:')) event = line.slice(6).trim();
+    else if (!line.startsWith('data:')) return;
+    else if (event === 'ping') answer();
+    else if (!silent) load(JSON.parse(line.slice(5)) as Go);
+  };
   void (async () => {
     let buffer = '';
     try {
@@ -162,7 +185,7 @@ export async function fakeRemote(server: string, o: FakeRemoteOptions): Promise<
         buffer += chunk;
         const lines = buffer.split('\n');
         buffer = lines.pop() ?? '';
-        for (const line of lines) if (line.startsWith('data:')) load(JSON.parse(line.slice(5)) as Go);
+        for (const line of lines) read(line);
       }
     } catch {
       /* closed */
@@ -177,6 +200,10 @@ export async function fakeRemote(server: string, o: FakeRemoteOptions): Promise<
       await emit({ type: 'screen', phone: id, state });
     },
     close: () => stop.abort(),
+    silent(on) {
+      if (on) for (const slot of [...shown.keys()]) unload(slot);
+      silent = on;
+    },
   };
 }
 

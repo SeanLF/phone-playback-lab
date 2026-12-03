@@ -208,6 +208,8 @@ control.addEventListener('message', (e: MessageEvent<string>) => {
   if (target) target.src = page.href;
   beacon(at.of > 1 ? `go ${go} slot ${at.slot + 1} of ${at.of}` : `go ${go}`);
 });
+// The Mac pings every few seconds; a phone that doesn't answer is not connected (server/phones.ts).
+control.addEventListener('ping', () => navigator.sendBeacon(`/ctl/alive?id=${id}`));
 control.addEventListener('error', () => status('error', 'Disconnected from the Mac, retrying…'));
 control.addEventListener('open', () => {
   send({ type: 'remote', phone: id, shell: LAB_SHELL });
