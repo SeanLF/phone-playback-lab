@@ -1,0 +1,34 @@
+{
+  "round": "audiolog1",
+  "label": "Media log probe: AAC (sound) vs DTS in MP4 (no sound track)",
+  "started": "2026-12-03T04:35:48.133Z",
+  "link": "wifi",
+  "sim": null,
+  "path": "wifi",
+  "variants": [
+    {
+      "page": "sws/index.html?seg=2&exact=1&tail=exact&index=early&src=media/fmt-h264-aac.mkv&seeks=20,40",
+      "arm": "sws2xte-chain-src.fmt-h264-aac.mkv",
+      "label": "Safari, exact ranges, small index read, index early, frame-callback chain, file fmt-h264-aac.mkv"
+    },
+    {
+      "page": "direct/index.html?src=media/fmt-h264-dts.mp4&seeks=20,40",
+      "arm": "direct-chain-src.fmt-h264-dts.mp4",
+      "label": "direct, frame-callback chain, file fmt-h264-dts.mp4"
+    }
+  ],
+  "commit": "e74399604b57b610dcb61b1fc24b0512f3b8e357",
+  "device": "iPhone",
+  "media": [
+    {
+      "file": "media/fmt-h264-aac.mkv",
+      "sha256": "86d22184574111737b474de15ad02a558a408d3eed369f0d83b0b7b44327d3d2",
+      "matchesManifest": true
+    },
+    {
+      "file": "media/fmt-h264-dts.mp4",
+      "sha256": "ef50439d108be62e1d7acc131c34184c9978b751b1eafa030389ccaa1be7b265",
+      "matchesManifest": true
+    }
+  ]
+}

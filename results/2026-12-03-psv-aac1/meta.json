@@ -1,0 +1,34 @@
+{
+  "round": "psv-aac1",
+  "label": "Simulated bad link: current best vs playsvideo's player, AAC clip (nothing to convert)",
+  "started": "2026-12-03T04:56:43.197Z",
+  "link": "sim",
+  "sim": {
+    "delayMs": 300,
+    "jitterMs": 150,
+    "slowPct": 0,
+    "bwKbps": 15000
+  },
+  "path": "wifi",
+  "variants": [
+    {
+      "page": "sws/index.html?seg=2&exact=1&tail=exact&index=early&src=media/fmt-h264-aac.mkv&seeks=20,40",
+      "arm": "sws2xte-chain-src.fmt-h264-aac.mkv",
+      "label": "Safari, exact ranges, small index read, index early, frame-callback chain, file fmt-h264-aac.mkv"
+    },
+    {
+      "page": "psvm/index.html?src=media/fmt-h264-aac.mkv&arm=current&seeks=20,40",
+      "arm": "current",
+      "label": "playsvideo"
+    }
+  ],
+  "commit": "a450928f928078d5674bfea5f2c171982d915ca0",
+  "device": "iPhone",
+  "media": [
+    {
+      "file": "media/fmt-h264-aac.mkv",
+      "sha256": "86d22184574111737b474de15ad02a558a408d3eed369f0d83b0b7b44327d3d2",
+      "matchesManifest": true
+    }
+  ]
+}
