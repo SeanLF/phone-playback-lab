@@ -3,7 +3,10 @@
 // Seek: currentTime set -> first presented frame within 2 s of the target (ms), and -> clock past
 // target+0.1 with no seek pending (advanceMs). Both reported; ms is primary. Each is also a User
 // Timing measure ("startup", "jump N"), so Web Inspector's timeline shows them.
+
+import { changed, compare, describe, snapshot } from './canvas-detector.ts';
 import type { JumpEvent, StartupEvent } from './events.ts';
+import { type Chain, startChain } from './frame-chain.ts';
 import { noTiming, type Stamps, userTiming } from './stamps.ts';
 import { jumpTargets } from './test-media.ts';
 
@@ -28,6 +31,13 @@ export interface MeasureOptions {
   nudge?: boolean;
   /** Diagnosis (#29): parts of the page switched off (offParts, ui/test-media.ts); none by default. */
   off?: ReadonlySet<string>;
+  /**
+   * Diagnosis (#29), off by default (?chain=1): one frame-callback chain runs from the start of the test to its end,
+   * and a jump's picture is the first callback after the seek call near the target, instead of one callback
+   * requested before each seek. In desktop WebKit no per-seek request fired after a seek unless another chain was
+   * running (www/rvfc-repro, chain=0&draw=0 against draw=0).
+   */
+  chain?: boolean;
 }
 
 // When a frame reached the screen. presentationTime comes from the compositor, so main-thread work
@@ -64,6 +74,7 @@ async function jump(
   before: Uint8ClampedArray | string | null,
   log?: (line: string) => void,
   nextFrame: (f: () => void) => void = requestAnimationFrame, // ?off=raf: a 16 ms timer instead
+  chain: Chain | null = null, // ?chain=1: the picture comes from the running chain, not a request of its own
 ) {
   let pictureAt: number | null = null,
     movedAt: number | null = null,
@@ -84,7 +95,13 @@ async function jump(
       pictureAt = at;
     } else v.requestVideoFrameCallback(cb);
   };
-  v.requestVideoFrameCallback(cb);
+  if (chain)
+    chain.waitFor(performance.now(), target, (now, md) => {
+      const [at, c] = frameTime(now, md);
+      clock = c;
+      pictureAt = at;
+    });
+  else v.requestVideoFrameCallback(cb);
   v.currentTime = target;
   await new Promise<void>((res) => {
     // Whether the clock is past `from` seconds after the target and still near it.
@@ -122,55 +139,6 @@ const frameWithin = (v: HTMLVideoElement, ms: number) =>
       res(true);
     });
   });
-
-// A second frame detector besides requestVideoFrameCallback (#29): the video drawn small onto a canvas. Two
-// draws a second apart that differ mean new frames reach the page even when no frame callback fires.
-function snapshot(v: HTMLVideoElement): Uint8ClampedArray | string {
-  try {
-    const c = document.createElement('canvas');
-    c.width = 32;
-    c.height = 18;
-    const g = c.getContext('2d', { willReadFrequently: true });
-    if (!g) return 'no-2d';
-    g.drawImage(v, 0, 0, c.width, c.height);
-    return g.getImageData(0, 0, c.width, c.height).data;
-  } catch (e) {
-    return (e as Error).name;
-  }
-}
-
-// How far two draws are apart: the summed colour difference and the brightness of the second (alpha left out).
-function delta(a: Uint8ClampedArray, b: Uint8ClampedArray): { diff: number; lit: number } {
-  let diff = 0;
-  let lit = 0;
-  for (let i = 0; i < a.length; i++) {
-    if (i % 4 === 3) continue;
-    diff += Math.abs((a[i] ?? 0) - (b[i] ?? 0));
-    lit += b[i] ?? 0;
-  }
-  return { diff, lit };
-}
-
-// Whether two small draws differ by more than noise: an average of over 3 levels per colour value.
-function changed(a: Uint8ClampedArray | string, b: Uint8ClampedArray | string): boolean {
-  if (typeof a === 'string' || typeof b === 'string') return false;
-  const { diff, lit } = delta(a, b);
-  // A black draw is no picture: Safari may report the seek done before its layer has a frame.
-  return lit > 0 && diff > (a.length / 4) * 3 * 3;
-}
-
-// The detector's view of one draw against the pre-seek frame, for the log.
-function describe(a: Uint8ClampedArray | string, b: Uint8ClampedArray): string {
-  if (typeof a === 'string') return `before=${a}`;
-  const { diff, lit } = delta(a, b);
-  return `diff=${diff} lit=${lit} threshold=${(a.length / 4) * 9}`;
-}
-
-function compare(a: Uint8ClampedArray | string, b: Uint8ClampedArray | string): string {
-  if (typeof a === 'string' || typeof b === 'string') return `error:${typeof a === 'string' ? a : b}`;
-  const { diff, lit } = delta(a, b);
-  return `${lit === 0 ? 'black' : diff === 0 ? 'same' : 'changed'}(diff=${diff},lit=${lit})`;
-}
 
 // After a jump with no picture, try in turn to bring the picture back, logging which step did (#29). The phone's
 // log (diag11) shows Safari's media process still decoding and displaying frames into its queue, so the break is
@@ -251,9 +219,10 @@ async function afterJump(
   return { landed, dropped };
 }
 
-export async function measure(
+async function runTest(
   v: HTMLVideoElement,
   { arm, startT0, seeks, report, log, nudge: tryNudge, canvas = false, off = new Set() }: MeasureOptions,
+  chain: Chain | null,
 ) {
   const stamps = off.has('marks') ? noTiming : userTiming;
   const poll = off.has('raf') ? (f: () => void) => void setTimeout(f, 16) : undefined;
@@ -273,7 +242,7 @@ export async function measure(
     const before = canvas ? snapshot(v) : null;
     const ts = performance.now();
     stamps.mark(`jump ${i + 1}`, ts, target);
-    const { pictureAt, movedAt, canvasAt } = await jump(v, target, ts, before, log, poll);
+    const { pictureAt, movedAt, canvasAt } = await jump(v, target, ts, before, log, poll, chain);
     const { landed, dropped } = await afterJump(v, i, pictureAt, canvas, log, off.has('after'));
     report.seek({
       type: 'jump',
@@ -292,4 +261,13 @@ export async function measure(
   }
   // Measured: stop playing, so a finished test doesn't keep streaming.
   v.pause();
+}
+
+export async function measure(v: HTMLVideoElement, o: MeasureOptions) {
+  const chain = o.chain ? startChain(v) : null;
+  try {
+    await runTest(v, o, chain);
+  } finally {
+    chain?.stop();
+  }
 }

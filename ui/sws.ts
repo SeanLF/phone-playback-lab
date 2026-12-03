@@ -2,6 +2,7 @@
 //   ?seg=N  target segment length (s)   ?ahead=N  build N segments ahead   ?bw=F  declare F × average bitrate
 //   ?exact=1  fetch only the clusters a segment lives in   ?stream=1  stream segment bodies, a fragment per keyframe
 //   ?tail=exact  read the file's index from where it starts, not the last 4 MiB
+//   ?chain=1  time jumps from one frame-callback chain kept running all test, not a request per jump (#29)
 //   ?off=a,b  switch parts of this page off to bisect #29 (names at offParts, ui/test-media.ts); none by default
 //   ?index=early  fetch the file's end (its index) alongside the header   ?pre0=1  prefetch after the header as soon
 //   as it is in, while the index loads
@@ -113,6 +114,7 @@ export function run(main: HTMLElement, q: URLSearchParams, frameless = false): T
         report,
         nudge: q.has('nudge'),
         canvas: q.has('canvas'),
+        chain: q.get('chain') === '1',
         off,
       });
       report.done();
