@@ -12,14 +12,15 @@ const DEFAULT_SEG = '2';
 // An arm id as the pages report it (sws2xa3bw1.5, current): x = exact byte ranges, t = small index read
 // (tail=exact), s = streamed segments, e = index fetched with the header (index=early), p = bytes after the header
 // prefetched once the header is in (pre0=1), aN = N built ahead, bwF = declared bitrate × F, -frameless = run in
-// the remote's own document, not an iframe (frame=0, #34), as swsArm names it.
-const SWS = /^sws(\d+)(x?)(t?)(s?)(e?)(p?)(?:a(\d+))?(?:bw([\d.]+))?(-frameless)?$/;
+// the remote's own document, not an iframe (frame=0, #34), -chain = jumps timed from one running frame-callback
+// chain (chain=1, #29), as swsArm names it.
+const SWS = /^sws(\d+)(x?)(t?)(s?)(e?)(p?)(?:a(\d+))?(?:bw([\d.]+))?(-frameless)?(-chain)?$/;
 export function armLabel(arm: string): string {
   const named = PLAYERS_BY_ARM[arm];
   if (named) return named;
   const m = SWS.exec(arm);
   if (!m) return arm;
-  const [, seg, exact, tail, stream, early, pre0, ahead, bw, frameless] = m;
+  const [, seg, exact, tail, stream, early, pre0, ahead, bw, frameless, chain] = m;
   const diffs: string[] = [];
   if (seg !== DEFAULT_SEG) diffs.push(`${seg} s segments`);
   if (exact) diffs.push('exact ranges');
@@ -30,6 +31,7 @@ export function armLabel(arm: string): string {
   if (ahead) diffs.push(ahead === '2' ? 'builds ahead' : `builds ${ahead} ahead`);
   if (bw) diffs.push(`bitrate ×${bw}`);
   if (frameless) diffs.push('no iframe');
+  if (chain) diffs.push('frame-callback chain');
   return ['Safari', ...diffs].join(', ');
 }
 
@@ -45,6 +47,7 @@ const ARM_KEYS = new Set([
   'index',
   'pre0',
   'frame',
+  'chain',
   'src',
   'seeks',
   'r',
@@ -58,10 +61,11 @@ export function swsArm(q: URLSearchParams, frameless = q.get('frame') === '0'): 
   const tail = q.get('tail') === 'exact' ? 't' : '';
   const early = q.get('index') === 'early' ? 'e' : '';
   const bw = q.get('bw');
+  const chain = q.get('chain') === '1' ? '-chain' : '';
   const custom = q.get('arm');
   if (custom)
-    return `${custom}${early ? '-index-early' : ''}${q.get('pre0') === '1' ? '-pre0' : ''}${frameless ? '-frameless' : ''}`;
-  return `sws${q.get('seg') ?? 2}${flag('exact', 'x')}${tail}${flag('stream', 's')}${early}${flag('pre0', 'p')}${ahead > 0 ? `a${ahead}` : ''}${bw ? `bw${bw}` : ''}${frameless ? '-frameless' : ''}`;
+    return `${custom}${early ? '-index-early' : ''}${q.get('pre0') === '1' ? '-pre0' : ''}${frameless ? '-frameless' : ''}${chain}`;
+  return `sws${q.get('seg') ?? 2}${flag('exact', 'x')}${tail}${flag('stream', 's')}${early}${flag('pre0', 'p')}${ahead > 0 ? `a${ahead}` : ''}${bw ? `bw${bw}` : ''}${frameless ? '-frameless' : ''}${chain}`;
 }
 
 const PAGES: Record<string, (q: URLSearchParams) => string> = {
