@@ -35,7 +35,7 @@ export const DEFAULT_JUMPS = jumpTargets(DEFAULT_SRC_SEC, null);
 /**
  * The parts of the test page `?off=a,b` switches off, to bisect #29 (lost frame callbacks) on desktop WebKit;
  * none by default; a name no part has does nothing. trace: the media-event log (ui/media-trace.ts). marks: the performance.mark calls
- * (ui/measure.ts) and the observer of them (ui/report.ts). report: the state line. controls: the video's native
+ * (ui/measure.ts) and the observer of them (ui/report.ts). controls: the video's native
  * controls. raf: the jump's animation-frame loop, polled by a 16 ms timer instead. after: the decoder-state
  * read after each jump (ui/measure.ts afterJump). sw: no Service Worker; the video plays the static HLS
  * playlist at ?hls=.

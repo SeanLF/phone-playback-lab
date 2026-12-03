@@ -160,7 +160,6 @@ export async function checkRemoteHandoff(browser: Browser, output: string): Prom
       const soloVideo = page.locator('#solo video');
       await soloVideo.waitFor();
       assert.deepEqual(await soloVideo.boundingBox(), box);
-      assert.equal(await page.locator('#solo p[role="status"]').textContent(), 'Loading');
       await checkNoRepeats(page, `handoff frameless test (${colorScheme})`);
       assert(await page.locator('#bar').isVisible());
       await page.clock.install();

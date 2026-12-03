@@ -76,7 +76,7 @@ export function run(main: HTMLElement, q: URLSearchParams, frameless = false): T
   main.append(player);
 
   const seeks = askedJumps(q);
-  const report = createReport(q.get('r') ?? '', main, off);
+  const report = createReport(q.get('r') ?? '', off);
   const { log } = report;
   if (!off.has('trace')) traceMedia(v, log);
   // ?keep=1 leaves the player alive after the test, as before #29's fix, to compare. Otherwise its box is

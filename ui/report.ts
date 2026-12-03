@@ -1,5 +1,4 @@
-// The phone shows the test's state. The Mac gets the measurements and debug log.
-import { $ } from './dom.ts';
+// The Mac gets the measurements and debug log. The phone's pill shows progress (ui/pill.ts).
 import type { LabEvent } from './events.ts';
 import type { Reporter } from './measure.ts';
 import { send } from './send.ts';
@@ -17,13 +16,9 @@ export interface Report extends Reporter {
 }
 
 // test: the test id the runner gave the page (?r=); '-' when the page was opened by hand.
-// off: parts of the page to switch off (offParts, ui/test-media.ts): 'report' leaves the state line out of the
-// page, 'marks' the observer of timing marks (so no step-start beacons).
-export function createReport(
-  test: string,
-  main: HTMLElement = $('main'),
-  off: ReadonlySet<string> = new Set(),
-): Report {
+// off: parts of the page to switch off (offParts, ui/test-media.ts): 'marks' the observer of timing marks (so no
+// step-start beacons).
+export function createReport(test: string, off: ReadonlySet<string> = new Set()): Report {
   const TEST = test || '-';
   // Timing marks from before this report belong to an earlier frameless test in the same document.
   const since = performance.now();
@@ -32,12 +27,6 @@ export function createReport(
     if (!closed) send(event);
   };
   post({ type: 'test-build', test: TEST, build: LAB_BUILD });
-
-  const state = document.createElement('p');
-  state.className = 'state';
-  state.setAttribute('role', 'status');
-  state.textContent = 'Loading';
-  if (!off.has('report')) main.append(state);
 
   // Each timer's start also goes to the Mac, so its live clock counts from the same moment.
   const started = (step: 'load' | 'jump', at: number, jump?: number) => {
@@ -67,19 +56,10 @@ export function createReport(
       post({ type: 'debug', src: 'page', test: TEST, line });
     },
     done() {
-      if (!closed) {
-        state.classList.remove('failed');
-        state.textContent = 'Done';
-      }
       post({ type: 'test-done', test: TEST });
     },
     fail(reason) {
-      const text = reason.slice(0, 300);
-      if (!closed) {
-        state.classList.add('failed');
-        state.textContent = `Failed: ${text.replace(/^Error: /, '')}`;
-      }
-      post({ type: 'test-failed', test: TEST, reason: text });
+      post({ type: 'test-failed', test: TEST, reason: reason.slice(0, 300) });
     },
     close() {
       closed = true;
@@ -87,7 +67,6 @@ export function createReport(
     },
     start(e) {
       stopped();
-      if (state.textContent === 'Loading') state.textContent = 'Measuring';
       post({ ...e, test: TEST });
     },
     seek(e) {

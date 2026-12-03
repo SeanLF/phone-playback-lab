@@ -99,39 +99,25 @@ async function browserModule(): Promise<string> {
   }
 }
 
-async function checkView(page: Page, text: string): Promise<void> {
+// The page is the player alone: no state line (the phone's pill shows progress).
+async function checkView(page: Page): Promise<void> {
   const main = page.locator('main');
-  assert.deepEqual(await main.locator('*').evaluateAll((nodes) => nodes.map((node) => node.tagName)), [
-    'DIV',
-    'VIDEO',
-    'P',
-  ]);
-  const state = main.locator('p[role="status"]');
-  assert.equal(await state.textContent(), text);
-  await checkNoRepeats(page, `test page: ${text}`);
-  assert(await state.isVisible());
-  assert.equal(
-    await main.locator('p').evaluate((line) => line.scrollWidth === line.clientWidth),
-    true,
-    'the state line must fit',
-  );
+  assert.deepEqual(await main.locator('*').evaluateAll((nodes) => nodes.map((node) => node.tagName)), ['DIV', 'VIDEO']);
+  await main.locator('video').waitFor({ state: 'attached' });
+  await checkNoRepeats(page, 'test page');
 }
 
 async function replay(page: Page, id: string, events: readonly LabEvent[], shot: string): Promise<string[][]> {
   await page.goto(`${origin}/sws/?r=${id}`);
   await page.waitForFunction('typeof globalThis.beginReplay === "function"');
-  await checkView(page, 'Loading');
+  await checkView(page);
   await page.screenshot({ path: `${shot}-loading.png` });
   await page.evaluate('beginReplay()');
   await page.waitForFunction('typeof globalThis.applyEvent === "function"');
-  let state = 'Loading';
   for (const [i, event] of events.entries()) {
     await page.evaluate(`applyEvent(${JSON.stringify(event)})`);
     await page.waitForFunction(`beacons.length >= ${i + 2}`);
-    if (event.type === 'startup') state = 'Measuring';
-    if (event.type === 'test-done') state = 'Done';
-    if (event.type === 'test-failed') state = `Failed: ${reason}`;
-    await checkView(page, state);
+    await checkView(page);
     if (event.type === 'startup') await page.screenshot({ path: `${shot}-measuring.png` });
   }
   await page.screenshot({ path: `${shot}-end.png` });

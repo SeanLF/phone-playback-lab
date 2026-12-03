@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { armLabel, pageArm, swsArm } from './arms.ts';
+import { armLabel, pageArm, pageLabel, swsArm } from './arms.ts';
 
 const flags = fc.record({
   seg: fc.constantFrom('1', '2', '4'),
@@ -58,5 +58,27 @@ describe('arm identity', () => {
 
   it('keeps a custom arm name and adds the chain to it', () => {
     expect(swsArm(new URLSearchParams('arm=mine&chain=1'))).toBe('mine-chain');
+  });
+
+  it('names the chain on the plain index-early page in words, not as a query key', () => {
+    const page = 'sws/index.html?seg=2&exact=1&tail=exact&index=early&chain=1';
+    expect(pageLabel(page)).toMatch(/frame-callback chain$/);
+    expect(pageLabel(page)).not.toContain('chain=1');
+  });
+
+  it('names the flags of a custom arm in words, whatever else the page carries', () => {
+    fc.assert(
+      fc.property(flags, fc.boolean(), (f, custom) => {
+        const q = params(f);
+        if (custom) q.set('arm', 'mine');
+        if (f.frameless) q.set('frame', '0');
+        const label = pageLabel(`sws/index.html?${q}`);
+        expect(label).not.toMatch(/[\w]+=[\w]/);
+        expect(has(label, 'frame-callback chain')).toBe(f.chain);
+        expect(has(label, 'index early')).toBe(f.index);
+        expect(has(label, 'prefetch after header')).toBe(f.pre0);
+        expect(has(label, 'no iframe')).toBe(f.frameless);
+      }),
+    );
   });
 });

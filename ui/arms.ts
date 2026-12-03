@@ -15,11 +15,37 @@ const DEFAULT_SEG = '2';
 // the remote's own document, not an iframe (frame=0, #34), -chain = jumps timed from one running frame-callback
 // chain (chain=1, #29), as swsArm names it.
 const SWS = /^sws(\d+)(x?)(t?)(s?)(e?)(p?)(?:a(\d+))?(?:bw([\d.]+))?(-frameless)?(-chain)?$/;
+// The suffixes swsArm adds to a custom arm's name (?arm=), in the order it adds them: the same words as the
+// sws ids' flags.
+const CUSTOM_SUFFIXES: [suffix: string, name: string][] = [
+  ['-index-early', 'index early'],
+  ['-pre0', 'prefetch after header'],
+  ['-frameless', 'no iframe'],
+  ['-chain', 'frame-callback chain'],
+];
+// A custom arm's label: its own name, then the words for its suffixes; null when it has none.
+function customLabel(arm: string): string | null {
+  const names: string[] = [];
+  let base = arm;
+  for (let hit = true; hit; ) {
+    hit = false;
+    for (const [suffix, name] of CUSTOM_SUFFIXES) {
+      if (base.length > suffix.length && base.endsWith(suffix)) {
+        names.unshift(name);
+        base = base.slice(0, -suffix.length);
+        hit = true;
+        break;
+      }
+    }
+  }
+  return names.length ? [base, ...names].join(', ') : null;
+}
+
 export function armLabel(arm: string): string {
   const named = PLAYERS_BY_ARM[arm];
   if (named) return named;
   const m = SWS.exec(arm);
-  if (!m) return arm;
+  if (!m) return customLabel(arm) ?? arm;
   const [, seg, exact, tail, stream, early, pre0, ahead, bw, frameless, chain] = m;
   const diffs: string[] = [];
   if (seg !== DEFAULT_SEG) diffs.push(`${seg} s segments`);
