@@ -39,11 +39,14 @@ const SCREEN = {
 const CHECKS: Record<Check, (f: Facts, p: PhoneState | undefined) => string | null> = {
   phone: (f, p) => {
     if (p) return null;
-    // A stream open but no answer: its network is gone (asleep, out of range, VPN tunnel suspended).
     const quiet = f.phone?.quietMs;
-    if (quiet != null)
-      return `The phone hasn't answered for ${Math.round(quiet / 1000)} s: unlock it and check its network.`;
-    return `No phone "${f.to}" is connected: open the remote on it.`;
+    if (quiet == null) return `No phone "${f.to}" is connected: open the remote on it.`;
+    // A stream open but no answer: a remote from before the Mac's pings (#37) never answers them; otherwise
+    // its network is gone (asleep, out of range, VPN tunnel suspended).
+    const silent = `The phone hasn't answered for ${Math.round(quiet / 1000)} s`;
+    if (f.built && f.phone?.shell !== f.built.shell)
+      return `${silent}, and its remote is out of date: reload it (phone.reload).`;
+    return `${silent}: unlock it and check its network.`;
   },
   awake: (_, p) => (!p || p.screen === 'awake' ? null : SCREEN[p.screen ?? 'unknown']),
   build: (f) => {

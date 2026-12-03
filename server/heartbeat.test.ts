@@ -2,7 +2,7 @@
 // suspended): the Mac pings, hears nothing, and stops calling it connected. The fake remote keeps its
 // stream open and goes silent; the lab pings every 100 ms and gives up after 500 ms.
 import { afterEach, describe, expect, it } from 'vitest';
-import { round, start, status, stopAll, until } from './lab-harness.ts';
+import { OLD_SHELL, round, start, status, stopAll, until } from './lab-harness.ts';
 
 afterEach(stopAll);
 
@@ -27,6 +27,23 @@ describe('a phone that goes silent', () => {
     await until(
       () => l.ctl.phone.status(),
       ([p]) => p?.connected === true,
+    );
+  });
+
+  it('with a remote from before the pings, says to reload it rather than to check its network', async () => {
+    const l = await start(quick);
+    // An old remote: another shell than www/'s, and it never answers a ping.
+    const f = await l.phone('awake', { shell: OLD_SHELL });
+    f.silent(true);
+    await until(
+      () => l.ctl.phone.status(),
+      ([p]) => p?.connected === false,
+      3000,
+    );
+    const [error] = await round(l, ['sws/index.html?fake=200']);
+    expect(error).toMatchObject({ data: { refusals: [{ check: 'phone' }] } });
+    expect((error as { message: string }).message).toMatch(
+      /^The phone hasn't answered for \d+ s, and its remote is out of date: reload it \(phone\.reload\)\.$/,
     );
   });
 

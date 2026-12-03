@@ -123,7 +123,9 @@ export function phones(record: (e: LabEvent) => void, beat: Heartbeat = HEARTBEA
     });
   });
 
-  // The remote's answer to a ping (a beacon: text/plain, same origin, so Hono's CSRF check lets it through).
+  // The remote's answer to a ping: a beacon with no body, so no Content-Type. Hono's CSRF check treats that
+  // as text/plain and lets it through on Sec-Fetch-Site: same-origin or a same-origin Origin, as the remote's
+  // beacons send; another site's can't mark a phone alive.
   routes.post('/alive', csrf(), (c) => {
     const id = c.req.query('id');
     if (id) answered(id);
