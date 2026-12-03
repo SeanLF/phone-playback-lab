@@ -37,6 +37,7 @@ export interface Heartbeat {
 
 // A ping every 3 s; three missed in a row (and a beacon's delay) is 10 s.
 export const HEARTBEAT: Heartbeat = { pingMs: 3000, silentMs: 10_000 };
+const WRITE_TIMEOUT_MS = 2000;
 
 interface Client {
   id: string;
@@ -50,7 +51,7 @@ export interface Phones {
   routes: Hono;
   get: (id: string) => PhoneState | undefined;
   list: () => PhoneState[];
-  // Sends to every stream of phone `to` ('all': every phone); resolves to how many streams got it.
+  // Sends to phone `to` ('all': every phone); counts a phone once any of its streams gets the message.
   send: (to: string, msg: Message) => Promise<number>;
   // Feeds the phones' own events (screen, remote) into their state.
   observe: (e: Stored) => void;
@@ -72,6 +73,7 @@ export function phones(record: (e: LabEvent) => void, beat: Heartbeat = HEARTBEA
     return s;
   };
   const streaming = (id: string) => [...clients].some((k) => k.id === id);
+  const isSilent = (id: string) => Date.now() - (heard.get(id) ?? 0) >= beat.silentMs;
   const view = (s: Kept): PhoneState => {
     const at = heard.get(s.id);
     return { ...s, quietMs: streaming(s.id) && at !== undefined ? Date.now() - at : null };
@@ -87,10 +89,29 @@ export function phones(record: (e: LabEvent) => void, beat: Heartbeat = HEARTBEA
   // Checked at each ping: a phone silent for silentMs is not connected.
   const listen = (id: string) => {
     const s = states.get(id);
-    if (!s?.connected || Date.now() - (heard.get(id) ?? 0) < beat.silentMs) return;
+    if (!s?.connected || !isSilent(id)) return;
     s.connected = false;
     record({ type: 'connection', phone: id, state: 'silent' });
   };
+
+  async function write({ stream }: Client, send: () => Promise<unknown>): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        send(),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('Control stream write timed out.')), WRITE_TIMEOUT_MS);
+        }),
+      ]);
+      // Hono's writer also resolves when cancellation unblocks a write.
+      if (stream.aborted || stream.closed) throw new Error('Control stream closed.');
+    } catch (e) {
+      stream.abort();
+      throw e;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 
   const routes = new Hono();
   routes.get('/events', (c) => {
@@ -101,12 +122,19 @@ export function phones(record: (e: LabEvent) => void, beat: Heartbeat = HEARTBEA
       clients.add(client);
       const s = state(id);
       Object.assign(s, { ua, since: new Date().toISOString().slice(11, 19) });
+      // Check before the new stream refreshes the heartbeat. Its registration keeps the phone's state
+      // intact while aborting older streams.
+      if (isSilent(id)) {
+        for (const older of clients) {
+          if (older !== client && older.id === id) older.stream.abort();
+        }
+      }
       // Opening a stream is an answer.
       answered(id);
       // On a timer of its own, not after each write: a write to a vanished peer may never finish.
       const timer = setInterval(() => {
         listen(id);
-        stream.writeSSE({ event: 'ping', data: '' }).catch(() => {});
+        void write(client, () => stream.writeSSE({ event: 'ping', data: '' })).catch(() => {});
       }, beat.pingMs);
       stream.onAbort(() => {
         clearInterval(timer);
@@ -116,10 +144,11 @@ export function phones(record: (e: LabEvent) => void, beat: Heartbeat = HEARTBEA
         Object.assign(s, { connected: false, since: null, screen: null, shell: null });
         record({ type: 'connection', phone: id, state: 'closed' });
       });
-      // A first line, so the response's headers go now and the remote's EventSource opens.
-      await stream.writeln(': open\n');
       // The stream stays open until the phone (or the server) closes it.
-      await new Promise<void>((resolve) => stream.onAbort(resolve));
+      const closed = new Promise<void>((resolve) => stream.onAbort(resolve));
+      // A first line, so the response's headers go now and the remote's EventSource opens.
+      await write(client, () => stream.writeln(': open\n')).catch(() => {});
+      await closed;
     });
   });
 
@@ -140,17 +169,17 @@ export function phones(record: (e: LabEvent) => void, beat: Heartbeat = HEARTBEA
     },
     list: () => [...states.values()].map(view),
     async send(to, msg) {
-      const targets = [...clients].filter((k) => to === 'all' || k.id === to);
       const data = JSON.stringify(msg);
-      const sent = await Promise.all(
-        targets.map((k) =>
-          k.stream.writeSSE({ data }).then(
-            () => true,
-            () => false,
-          ),
-        ),
-      );
-      return sent.filter(Boolean).length;
+      const targets = new Map<string, Promise<void>[]>();
+      for (const client of clients) {
+        if (to !== 'all' && client.id !== to) continue;
+        const sent = write(client, () => client.stream.writeSSE({ data }));
+        const peers = targets.get(client.id);
+        if (peers) peers.push(sent);
+        else targets.set(client.id, [sent]);
+      }
+      const sent = await Promise.allSettled([...targets.values()].map((peers) => Promise.any(peers)));
+      return sent.filter((r) => r.status === 'fulfilled').length;
     },
     // Only the word of a phone with a stream open counts: a beacon that lands after its stream closed
     // (the 'hidden' sent as the screen locks) must not stand for it once it reconnects. It is an answer.

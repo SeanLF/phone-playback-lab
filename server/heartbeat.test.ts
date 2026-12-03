@@ -47,6 +47,56 @@ describe('a phone that goes silent', () => {
     );
   });
 
+  it('times out a page on the reconnected phone with its old stream still unread', async () => {
+    const l = await start({ ...quick, pageTimeoutMs: 250 });
+    const old = await l.unreadPhone();
+    const [phone] = await until(
+      () => l.ctl.phone.status(),
+      ([p]) => p?.connected === false,
+    );
+    expect(phone?.quietMs).toBeGreaterThanOrEqual(quick.silentMs);
+
+    const live = await l.phone();
+    const [error, ok] = await round(l, ['sws/index.html?fake=hang']);
+    expect(error).toBeNull();
+    const test = ok?.tests[0];
+    await until(
+      async () => live.messages,
+      (messages) => messages.some(({ go }) => go === `sws/index.html?fake=hang&r=${test}`),
+    );
+    await until(
+      () => status(l),
+      (s) => s.last !== null,
+      1000,
+    );
+    expect(l.results('r1').events).toContainEqual(
+      expect.objectContaining({ type: 'test-failed', test, reason: 'No result within 0.25 s.' }),
+    );
+    expect(new TextDecoder().decode((await old.read()).value)).toBe(': open\n\n');
+    expect((await old.read()).done).toBe(true);
+  });
+
+  it('retires a blocked stream and reports zero deliveries when it is the only stream', async () => {
+    const l = await start(quick);
+    await l.unreadPhone();
+    expect(await l.ctl.phone.reload({})).toEqual({ sent: 0 });
+    expect(await l.ctl.phone.status()).toMatchObject([{ id: 'phone', connected: false, quietMs: null }]);
+  });
+
+  it('reports delivery as soon as one stream for the phone takes the message', async () => {
+    const l = await start({ ...quick, pingMs: 60_000, silentMs: 60_000 });
+    const old = await l.unreadPhone();
+    const live = await l.phone();
+    expect(await l.ctl.phone.reload({})).toEqual({ sent: 1 });
+    await old.read();
+    // The write was still pending on the unread stream when the reload call returned.
+    expect(new TextDecoder().decode((await old.read()).value)).toContain('reload-remote');
+    await until(
+      async () => live.messages,
+      (messages) => messages.some(({ go }) => go === 'reload-remote'),
+    );
+  });
+
   it('mid-round, cuts its test short at once, pauses the round, and re-runs the test once it answers', async () => {
     // A page timeout far past the test's own timeout: the round must not wait it out.
     const l = await start({ ...quick, pageTimeoutMs: 60_000 });

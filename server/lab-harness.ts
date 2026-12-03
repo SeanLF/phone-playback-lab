@@ -66,12 +66,20 @@ export async function start(o: Partial<LabOptions> & { stamp?: Stamp | null } = 
       stops.push(f.close);
       return f;
     });
+  // Use the real route without Node's socket buffers, so the unread body backpressures SSE at once.
+  const unreadPhone = async () => {
+    const { body } = await app.request('/ctl/events?id=phone');
+    if (!body) throw new Error('no control stream');
+    const reader = body.getReader();
+    stops.push(() => void reader.cancel().catch(() => {}));
+    return reader;
+  };
   // The round's events as the server wrote them, folded.
   const results = (name: string) => {
     const events = readStored(readFileSync(join(dir, 'runs', `${name}.jsonl`), 'utf8'));
     return { events, round: events.reduce(reduce, null) };
   };
-  return { dir, www, url, ctl, link, phone, results };
+  return { dir, www, url, ctl, link, phone, unreadPhone, results };
 }
 
 export type Lab = Awaited<ReturnType<typeof start>>;
