@@ -11,6 +11,7 @@ import { screenFor } from '../server/screens.ts';
 import type { LabEvent, Stored } from '../ui/events.ts';
 import { reduce } from '../ui/round.ts';
 import { MAX_VIEW_BYTES } from '../ui/view-spec.ts';
+import { checkNoRepeats } from './screen-text.ts';
 
 const origin = 'http://views.test';
 const TYPES: Record<string, string> = { html: 'text/html', css: 'text/css', js: 'text/javascript' };
@@ -128,6 +129,7 @@ export async function checkRemoteViews(browser: Browser): Promise<void> {
     for (const s of STAGES) {
       await view(page, JSON.stringify(screenFor(s.round && fold(s.round), T0 + 60_000, T0)));
       assert.deepEqual(await shows(page), { pill: s.pill, pose: s.pose }, `${s.name}: the screen`);
+      await checkNoRepeats(page, `remote ${s.name}`);
     }
     // The last stage is "failed": the pill is the one that says so, in the destructive variant, and nothing else is drawn.
     assert.equal(
@@ -176,6 +178,7 @@ export async function checkRemoteViews(browser: Browser): Promise<void> {
     await page.evaluate("sent.control.dispatchEvent(new Event('error'))");
     assert.equal((await shows(page)).pill, 'Offline', 'offline screen');
     assert.equal((await shows(page)).pose, 'sleep', 'offline pose');
+    await checkNoRepeats(page, 'remote offline');
     await page.evaluate("sent.control.dispatchEvent(new Event('open'))");
     assert.equal((await shows(page)).pill, 'Ready', 'the last screen is back');
 
@@ -186,6 +189,8 @@ export async function checkRemoteViews(browser: Browser): Promise<void> {
       );
     await go('/sws/index.html?r=t');
     assert(await page.locator('#view').isHidden(), 'a test hides the screen');
+    await page.frameLocator('#f').locator('main').waitFor();
+    await checkNoRepeats(page, 'remote during a test (frame)');
     assert(await page.locator('#bar').isVisible(), 'a test shows the pill');
     await go('idle.html');
     assert(await page.locator('#view').isVisible(), 'idle shows the screen');

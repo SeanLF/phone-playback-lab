@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import type { Browser, Page, Route } from 'playwright';
 import { PNG } from 'pngjs';
 import { screenFor } from '../server/screens.ts';
+import { checkNoRepeats } from './screen-text.ts';
 
 const origin = 'http://handoff.test';
 const testPage = '/sws/index.html';
@@ -136,6 +137,7 @@ export async function checkRemoteHandoff(browser: Browser, output: string): Prom
       await go(page, `${testPage}?r=first`);
       const video = frame.locator('video');
       await video.waitFor();
+      await checkNoRepeats(page, `handoff framed test (${colorScheme})`);
       const box = await video.boundingBox();
       assert(box);
 
@@ -159,6 +161,7 @@ export async function checkRemoteHandoff(browser: Browser, output: string): Prom
       await soloVideo.waitFor();
       assert.deepEqual(await soloVideo.boundingBox(), box);
       assert.equal(await page.locator('#solo p[role="status"]').textContent(), 'Loading');
+      await checkNoRepeats(page, `handoff frameless test (${colorScheme})`);
       assert(await page.locator('#bar').isVisible());
       await page.clock.install();
       await checkFailedHandoffs(page, join(output, `frameless-failed-${colorScheme}.png`));

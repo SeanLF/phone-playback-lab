@@ -9,6 +9,7 @@ import { parse } from 'valibot';
 import { LabEvent } from '../ui/events.ts';
 import { checkPill, remotePage } from './check-pill-layout.ts';
 import { checkRelease, releaseFiles } from './check-release.ts';
+import { checkNoRepeats, repeatProblems } from './screen-text.ts';
 
 const origin = 'http://test-page.test';
 const round = '2026-12-02-diag14';
@@ -107,6 +108,7 @@ async function checkView(page: Page, text: string): Promise<void> {
   ]);
   const state = main.locator('p[role="status"]');
   assert.equal(await state.textContent(), text);
+  await checkNoRepeats(page, `test page: ${text}`);
   assert(await state.isVisible());
   assert.equal(
     await main.locator('p').evaluate((line) => line.scrollWidth === line.clientWidth),
@@ -185,6 +187,8 @@ if (import.meta.main) {
   const browser = chrome ? await chromium.launch({ channel: 'chrome' }) : await webkit.launch();
   try {
     await checkTestPage(browser, process.env['TEST_PAGE_OUTPUT'] ?? 'runs/test-page');
+    for (const problem of new Set(repeatProblems)) console.error(problem);
+    process.exitCode = repeatProblems.length ? 1 : 0;
   } finally {
     await browser.close();
   }

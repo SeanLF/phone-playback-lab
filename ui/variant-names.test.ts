@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { expect, test } from 'vitest';
-import { sharedLine, variantNames } from './variant-names.ts';
+import { labelsVariants, sharedLine, variantNames } from './variant-names.ts';
 
 const A = 'Safari, exact ranges, small index read';
 const B = 'Safari, exact ranges, small index read, index early';
@@ -99,6 +99,14 @@ test('one label: no shared line, and its full label is its name', () => {
       const { shared, names } = variantNames(Array(copies + 1).fill(l));
       expect(shared).toEqual([]);
       expect(names).toEqual(new Map([[l, l]]));
+    }),
+  );
+});
+
+test('charts label variants only when there are two or more', () => {
+  fc.assert(
+    fc.property(fc.nat({ max: 50 }), (n) => {
+      expect(labelsVariants(n)).toBe(n > 1);
     }),
   );
 });

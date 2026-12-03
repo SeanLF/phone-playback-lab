@@ -10,6 +10,7 @@ import { checkRemoteHandoff } from './check-remote-handoff.ts';
 import { checkRemoteSwap } from './check-remote-swap.ts';
 import { checkRemoteViews } from './check-remote-views.ts';
 import { checkTestPage } from './check-test-page.ts';
+import { checkNoRepeats, repeatProblems } from './screen-text.ts';
 
 // Ask the OS for `count` free ports at once, so the ports handed out are all distinct. Parallel worktrees
 // running this check must not fight over one fixed port.
@@ -95,6 +96,8 @@ async function fresh(page: Page, path: string, scheme: Scheme, name: string): Pr
     await page.locator('#view [data-slot="badge"]').waitFor();
     await page.locator('#f').waitFor();
   }
+  // /views/ is a catalogue of example screens, not a screen anyone reads.
+  if (scheme === 'light' && path !== '/views/') await checkNoRepeats(page, name);
   return background(await capture(page, `${name}-fresh-${scheme}`));
 }
 
@@ -278,6 +281,7 @@ try {
   } finally {
     await browser.close();
   }
+  errors.push(...new Set(repeatProblems));
   for (const err of errors) console.error(err);
   process.exitCode = errors.length ? 1 : 0;
   console.log(`${errors.length ? `${errors.length} failures` : 'Appearance checks passed'}. Screenshots in ${output}`);

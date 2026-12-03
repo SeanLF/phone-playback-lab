@@ -47,3 +47,7 @@ export function variantNames(labels: readonly string[]): VariantNames {
 // "All tests: Safari, exact ranges", or '' when the variants share nothing.
 export const sharedLine = (shared: readonly string[]): string =>
   shared.length ? `All tests: ${shared.join(SEPARATOR)}` : '';
+
+// Charts label their rows by variant only when there is more than one; a lone variant is already named by the
+// page's title, so the label would state it twice.
+export const labelsVariants = (variantCount: number): boolean => variantCount > 1;

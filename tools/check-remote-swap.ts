@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import type { Browser, Page } from 'playwright';
 import { screenFor } from '../server/screens.ts';
+import { checkNoRepeats } from './screen-text.ts';
 
 const origin = 'http://swap.test';
 const FILES: Record<string, string> = {
@@ -130,6 +131,7 @@ export async function checkRemoteSwap(browser: Browser): Promise<void> {
     await page.locator('body[data-loading]').waitFor({ state: 'detached' });
     // The app's own timers (a frame's title after 1.5 s) run out.
     await page.waitForTimeout(2000);
+    await checkNoRepeats(page, 'remote after load');
     const state = () =>
       page.evaluate<{ open: number; made: number; timers: number; listeners: number; bars: number; css: number }>(`({
         open: swap.sources.filter((s) => !s.closed).length,

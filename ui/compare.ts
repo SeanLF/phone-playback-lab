@@ -9,7 +9,7 @@ import { $ } from './dom.ts';
 import { fmtMs as fmt } from './format.ts';
 import { mascotEmpty } from './mascot.ts';
 import { deviceLabel } from './results-data.ts';
-import { sharedLine, variantNames } from './variant-names.ts';
+import { labelsVariants, sharedLine, variantNames } from './variant-names.ts';
 
 // A run that produced a time.
 type Timed = Row & { ms: number };
@@ -39,15 +39,19 @@ function strip(rows: Row[], arms: string[], title: string): Element {
     // Variant names sit above their row, so long names never clip.
     y: { axis: null, domain: arms.map(label), padding: 0.25 },
     marks: [
-      Plot.text(names, {
-        y: 'arm',
-        text: 'arm',
-        frameAnchor: 'left',
-        textAnchor: 'start',
-        dy: -19,
-        fill: 'var(--fg)',
-        fontSize: 13,
-      }),
+      ...(labelsVariants(arms.length)
+        ? [
+            Plot.text(names, {
+              y: 'arm',
+              text: 'arm',
+              frameAnchor: 'left',
+              textAnchor: 'start',
+              dy: -19,
+              fill: 'var(--fg)',
+              fontSize: 13,
+            }),
+          ]
+        : []),
       Plot.dot(ok, {
         x: (r: Timed) => sec(r.ms),
         y: (r: Row) => label(r.arm),
