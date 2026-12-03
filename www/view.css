@@ -1,0 +1,31 @@
+/* The parts of ui/view-render.ts, on top of lab.css (its colours and .results table). */
+.v-stack { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.v-stack > .v-table { align-self: stretch; text-align: start; }
+
+/* The status pill, as the phone's remote shows it (remote.html), in the page's flow */
+.v-pill {
+  max-width: 100%; display: flex; align-items: center; gap: 7px; padding: 5px 12px; border-radius: 999px;
+  font: 500 12px -apple-system, system-ui, sans-serif; color: var(--fg); background: var(--card);
+  box-shadow: 0 1px 6px rgb(0 0 0 / 0.15); user-select: none; -webkit-user-select: none;
+}
+.v-pill span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.v-pill i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.v-pill[data-state="ready"] i, .v-pill[data-state="done"] i { background: var(--ok); }
+.v-pill[data-state="testing"] i { background: var(--accent); }
+.v-pill[data-state="failed"] i { background: var(--bad); }
+
+/* The red panda: large as on the idle page, small beside other parts */
+.v-mascot { display: block; aspect-ratio: 1; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; pointer-events: none; }
+.v-mascot[data-size="large"] { width: min(72vw, 44dvh, 320px); }
+.v-mascot[data-size="small"] { width: 96px; }
+
+.v-text { margin: 0; font: 600 17px/1.3 -apple-system, system-ui, sans-serif; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.v-text[data-tone="muted"] { color: var(--muted); font-weight: 400; font-size: 13px; }
+.v-text[data-tone="bad"] { color: var(--bad); }
+
+/* Numbers right-aligned (lab.css: .results td is right-aligned for every cell; text cells here are not) */
+.v-table td { text-align: start; font-weight: 400; white-space: normal; overflow-wrap: anywhere; }
+.v-table td[data-num] { text-align: right; font-weight: 600; white-space: nowrap; }
+.v-table thead th { font-size: 12px; font-weight: 400; color: var(--muted); padding-block: 8px; white-space: normal; }
+.v-table thead th[data-num] { text-align: right; }
+.v-table thead + tbody tr:first-child > * { border-top: 0.5px solid var(--sep); }

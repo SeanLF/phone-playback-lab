@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="/lab.css">
+<link rel="stylesheet" href="/view.css">
+<title>View parts: gallery</title>
+<style>
+  .gallery { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+  .gallery section { background: var(--card); border-radius: 12px; padding: 12px 12px 20px; }
+  .gallery h2 { margin: 0 4px 12px; }
+</style>
+<main>
+<h1>View parts</h1>
+<p class="lead">Each example is a JSON view (ui/view.ts) drawn by ui/view-render.ts.</p>
+<div id="gallery" class="gallery"></div>
+</main>
+<script type="module" src="page.js"></script>

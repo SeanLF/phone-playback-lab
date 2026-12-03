@@ -1,7 +1,7 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
-    "ui/{sws,sws-page,psvm,remote,idle,swhold,compare,run,results,stats-demo}.ts",
+    "ui/{sws,sws-page,psvm,remote,idle,swhold,compare,run,results,stats-demo,views-page}.ts",
     "spikes/*/sw.ts",
     "serve.ts",
     "tools/{run,ctl,check-frameless,rvfc-repro,mascot-webp,fake-remote,media,bad-link-fixture,plan-graph,results-import}.ts"

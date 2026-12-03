@@ -37,6 +37,7 @@ www/sws/page.js
 www/sws/test.js
 www/swhold/page.js
 www/swhold/sw.js
+www/views/page.js
 www/psvm/*.js
 www/rvfc-repro/page.js
 

@@ -92,6 +92,7 @@ export default defineConfig([
   page({ page: 'ui/swhold.ts' }, 'www/swhold'),
   page({ compare: 'ui/compare.ts' }, 'www/compare'),
   page({ run: 'ui/run.ts' }, 'www/run'),
+  page({ page: 'ui/views-page.ts' }, 'www/views'),
   page({ results: 'ui/results.ts' }, 'www/results', {}, [bank]),
   page(
     { psvm: 'ui/psvm.ts', worker: `${PSV_BUILD}/worker.js`, 'transcode-worker': `${PSV_BUILD}/transcode-worker.js` },

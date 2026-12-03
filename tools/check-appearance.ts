@@ -36,7 +36,7 @@ if ([port, ctlPort].some((value) => value === 47099 || value === 47100)) {
   throw new Error('47099 and 47100 are the live lab: pick other ports.');
 }
 const origin = `http://127.0.0.1:${port}`;
-const paths = ['/remote.html', '/idle.html', '/run/', '/compare/', '/sws/', '/swhold/', '/stats-demo/'];
+const paths = ['/remote.html', '/idle.html', '/run/', '/compare/', '/sws/', '/swhold/', '/stats-demo/', '/views/'];
 const backgrounds = { light: '242,242,247', dark: '18,18,20' };
 type Scheme = keyof typeof backgrounds;
 const chrome = process.argv.includes('--chrome');
@@ -88,6 +88,7 @@ async function fresh(page: Page, path: string, scheme: Scheme, name: string): Pr
     })()`);
     check(clipped, `${name}: the comparison caption is visible`);
   }
+  if (path === '/views/') await page.locator('.v-table').waitFor();
   if (path === '/remote.html') {
     await page.locator('#bar').waitFor();
     await page.locator('#f').waitFor();
