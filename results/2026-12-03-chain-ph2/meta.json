@@ -1,0 +1,33 @@
+{
+  "round": "chain-ph2",
+  "label": "iPhone, bad link (sim) over Wi-Fi: jump timing per-jump request vs one running chain (#29)",
+  "started": "2026-12-03T03:08:36.727Z",
+  "link": "sim",
+  "sim": {
+    "delayMs": 300,
+    "jitterMs": 150,
+    "slowPct": 0,
+    "bwKbps": 15000
+  },
+  "variants": [
+    {
+      "page": "sws/index.html?seg=2&exact=1&tail=exact&index=early",
+      "arm": "sws2xte",
+      "label": "Safari, exact ranges, small index read, index early"
+    },
+    {
+      "page": "sws/index.html?seg=2&exact=1&tail=exact&index=early&chain=1",
+      "arm": "sws2xte",
+      "label": "Safari, exact ranges, small index read, index early, chain=1"
+    }
+  ],
+  "commit": "c8a0e3b7424b61b1a19f1b4edacd86e7c8c72f38",
+  "device": "iPhone",
+  "media": [
+    {
+      "file": "media/long-h264-eac3.mkv",
+      "sha256": "f148d469083c25cabd514163d6c7aabd6413a6e1021bb5fa0c4d23ee74e6b965",
+      "matchesManifest": false
+    }
+  ]
+}
