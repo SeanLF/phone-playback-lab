@@ -19,6 +19,7 @@ Measured on a private file before the move to CC media; the logs are not in this
 | Safari waits for a slow Service Worker response (80 s held), then resumes; no error | swhold, 2 Dec |
 | The simulated bad link (300–450 ms, 15 Mbit/s) predicts cellular jumps well (2.4 vs 2.8 s) | round4 vs cell6 |
 | Startup is dominated by a 4 MiB end-of-file read where a few hundred KB is needed | analysis of round4 |
+| Reading the index early (`index=early`, current best since 3 Dec) halves first picture on slow links: 1,074 vs 2,189 ms (bad link), 1,065 vs 1,771 ms (cellular); Wi-Fi unchanged | early-ph1, early-cell1, early-wifi1 |
 | After a jump, Safari plays once ~4 s of media past the target has arrived (not "target + 2 segments") | 20 jumps replayed from round4; progress-ring work |
 
 Retired variants: plain `sws2`, `sws1`, `sws2a2`. playsvideo (`current`) gets an occasional check-in only.

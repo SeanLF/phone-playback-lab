@@ -1,0 +1,28 @@
+{
+  "round": "early-cell1",
+  "label": "iPhone, cellular: current best vs index early",
+  "started": "2026-12-03T02:26:49.444Z",
+  "link": "cellular",
+  "sim": null,
+  "variants": [
+    {
+      "page": "sws/index.html?seg=2&exact=1&tail=exact&seeks=777",
+      "arm": "sws2xt",
+      "label": "Safari, exact ranges, small index read"
+    },
+    {
+      "page": "sws/index.html?seg=2&exact=1&tail=exact&seeks=777&index=early",
+      "arm": "sws2xte",
+      "label": "Safari, exact ranges, small index read, index early"
+    }
+  ],
+  "commit": "b6096925270359591a87da3c9ae3c704a580aae0",
+  "device": "iPhone",
+  "media": [
+    {
+      "file": "media/long-h264-eac3.mkv",
+      "sha256": "f148d469083c25cabd514163d6c7aabd6413a6e1021bb5fa0c4d23ee74e6b965",
+      "matchesManifest": false
+    }
+  ]
+}
