@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { safe } from '@orpc/client';
 import { afterEach, describe, expect, it } from 'vitest';
-import { type Lab, OLD_SHELL, OLD_SRC, round, SHELL, start, status, stopAll, until } from './lab-harness.ts';
+import { APP, type Lab, OLD_SHELL, OLD_SRC, round, SHELL, start, status, stopAll, until } from './lab-harness.ts';
 
 afterEach(stopAll);
 
@@ -42,14 +42,14 @@ describe('preflight', () => {
   });
 
   it("refuses when the pages in www/ are not built from the tree's page sources", async () => {
-    const l = await start({ stamp: { build: OLD_SRC, shell: SHELL } });
+    const l = await start({ stamp: { build: OLD_SRC, shell: SHELL, app: APP } });
     await l.phone();
     expect(await refused(l)).toEqual(['build']);
   });
 
   it('refuses when www/ has no build stamp', async () => {
     const l = await start({ stamp: null });
-    await l.phone('awake', { shell: SHELL });
+    await l.phone('awake', { shell: SHELL, app: APP });
     expect(await refused(l)).toEqual(['build']);
   });
 

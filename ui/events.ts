@@ -65,12 +65,13 @@ export const LabEvent = v.variant('type', [
   // The server's runner (server/runner.ts): a running test cut short because the phone's screen went off or
   // its remote lost its connection. Not a result: `retry` runs the same page again at the end of the round.
   v.object({ type: v.literal('test-interrupted'), test: Id, reason: Text, retry: Id }),
-  // The phone's remote (ui/remote.ts): whether its screen stays on. awake: visible, with a screen wake
+  // The phone's remote (ui/remote-loader.ts): whether its screen stays on. awake: visible, with a screen wake
   // lock; unguarded: visible without one, so Auto-Lock may turn the screen off; hidden: locked, or
   // another app in front.
   v.object({ type: v.literal('screen'), phone: Id, state: v.picklist(['awake', 'unguarded', 'hidden']) }),
-  // The phone's remote, each time its control stream opens: the hash of its own built files.
-  v.object({ type: v.literal('remote'), phone: Id, shell: Hash }),
+  // The phone's remote, each time its control stream opens: the hash of its loader's built files (shell) and
+  // of the app it runs (app).
+  v.object({ type: v.literal('remote'), phone: Id, shell: Hash, app: Hash }),
   // A test page, before anything else it sends: the build of the page sources it came from. The runner
   // fails a test whose page is from another build than its round's, or that never says.
   v.object({ type: v.literal('test-build'), test: Id, build: Hash }),

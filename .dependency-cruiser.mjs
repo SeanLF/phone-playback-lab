@@ -7,7 +7,7 @@ export default {
     { name: 'browser-no-node-builtins', comment: 'ui/ and spikes/ run on the phone: no Node built-ins', severity: 'error',
       from: { path: '^(ui|spikes)/' }, to: { dependencyTypes: ['core'] } },
     { name: 'node-uses-pure-ui-only', comment: 'tools/ and the server share only the pure ui/ modules (types, event schema, round fold), nothing that touches the DOM', severity: 'error',
-      from: { path: '^(tools/|server/|serve\\.ts)' }, to: { path: '^ui/', pathNot: '^ui/(data|events|round|pill|arms|slots|test-media|load-progress|results-data|fixtures/replay)\\.ts$' } },
+      from: { path: '^(tools/|server/|serve\\.ts)' }, to: { path: '^ui/', pathNot: '^ui/(data|events|round|pill|arms|slots|remote-markup|test-media|load-progress|results-data|fixtures/replay)\\.ts$' } },
   ],
   options: {
     tsConfig: { fileName: 'tsconfig.json' },

@@ -1,10 +1,12 @@
 // What the pages in www/ are built from, by content rather than by commit, so a commit that leaves the
 // pages' sources alone (docs, server code, results) needs no rebuild, and an uncommitted edit to them is
-// still seen. rolldown.config.ts stamps www/build.json with two hashes; the server's preflight compares
+// still seen. rolldown.config.ts stamps www/build.json with three hashes; the server's preflight compares
 // them (server/preflight.ts):
 //   build  the page sources (sourcesHash below), computed again from the tree at each preflight
-//   shell  the phone's remote's own built files (www/remote.js, remote.html, lab.css); the remote
-//          reports it, so the phone needs a reload only when the remote itself changed
+//   shell  the phone's remote loader's own built files (www/remote-loader.js, remote.html): the Start
+//          button and the wake lock. The phone needs a reload (and a tap) only when these change
+//   app    the remote's app (www/remote-app.js, remote-app.css, lab.css): the control stream, pill and
+//          frames. The server announces it to the phone, which swaps the app in place (ui/remote-loader.ts)
 // Each test page reports `build` as it starts (ui/report.ts), and the runner fails a test whose page
 // is from another build than its round's (server/runner.ts).
 import { execFileSync } from 'node:child_process';
@@ -16,6 +18,7 @@ import type { LabEvent } from '../ui/events.ts';
 export interface Stamp {
   build: string;
   shell: string;
+  app: string;
 }
 
 // The playsvideo checkout next to this repo: the byte-range branch's sources (bundled into the Service
@@ -97,17 +100,16 @@ export function sourcesHash(repo: string): string {
 export const uncommittedSources = (repo: string): boolean =>
   execFileSync('git', ['status', '--porcelain', '--', ...PATHSPECS], { cwd: repo, encoding: 'utf8' }).trim() !== '';
 
-// The shell's hash: its built scripts (with the placeholder its hash then replaces) and its page and styles.
-export const shellHash = (parts: (string | Buffer)[]) => sha(parts.map((p) => sha(p)).join('\n'));
+// The hash of the shell's or the app's built files (with the placeholder their hash then replaces).
+export const partsHash = (parts: (string | Buffer)[]) => sha(parts.map((p) => sha(p)).join('\n'));
 
 const HASH = /^[0-9a-f]{64}$/;
 
 export function readStamp(www: string): Stamp | null {
   try {
     const s = JSON.parse(readFileSync(join(www, 'build.json'), 'utf8')) as Partial<Stamp>;
-    return typeof s.build === 'string' && HASH.test(s.build) && typeof s.shell === 'string' && HASH.test(s.shell)
-      ? { build: s.build, shell: s.shell }
-      : null;
+    const ok = (h: unknown): h is string => typeof h === 'string' && HASH.test(h);
+    return ok(s.build) && ok(s.shell) && ok(s.app) ? { build: s.build, shell: s.shell, app: s.app } : null;
   } catch {
     return null;
   }

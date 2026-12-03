@@ -30,7 +30,8 @@ www/results/results.js
 www/results/bank.json
 www/data/
 # Build outputs (rolldown.config.ts)
-www/remote.js
+www/remote-loader.js
+www/remote-app.js
 www/build.json
 www/idle.js
 www/sws/page.js

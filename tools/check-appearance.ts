@@ -7,6 +7,7 @@ import { type Browser, chromium, type Page, webkit } from 'playwright';
 import { PNG } from 'pngjs';
 import { checkMascots } from './check-mascots.ts';
 import { checkRemoteHandoff } from './check-remote-handoff.ts';
+import { checkRemoteSwap } from './check-remote-swap.ts';
 import { checkTestPage } from './check-test-page.ts';
 
 // Ask the OS for `count` free ports at once, so the ports handed out are all distinct. Parallel worktrees
@@ -181,7 +182,7 @@ async function checkReload(
     });`,
   });
   const idle = await hold(page, '**/idle.html');
-  const script = await hold(page, '**/remote.js');
+  const script = await hold(page, '**/remote-loader.js');
   const name = `reload-${scheme}-${viewport.width}-${first}-first`;
   const bar = page.locator('#bar');
   const placeholder = page.locator('#loading .sk');
@@ -210,12 +211,12 @@ async function checkReload(
   try {
     await page.reload({ waitUntil: 'commit' });
     await Promise.race([
-      Promise.all([idle.requested, script.requested]),
+      script.requested,
       sleep(5000, undefined, { ref: false }).then(() => {
-        throw new Error(`${name}: reload never requested the iframe and module`);
+        throw new Error(`${name}: reload never requested the loader`);
       }),
     ]);
-    // Both resources are still in flight. Sample more than one paint in this window.
+    await placeholder.waitFor();
     await sample('01-initial', true);
     await sample('02-initial', true);
     script.release();
@@ -285,6 +286,7 @@ try {
     await checkStuckFrame(browser);
     await checkTestPage(browser, join(output, 'test-page'));
     await checkRemoteHandoff(browser, join(output, 'handoff'));
+    await checkRemoteSwap(browser);
   } finally {
     await browser.close();
   }

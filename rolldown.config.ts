@@ -4,7 +4,7 @@ import { cpSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin, type RolldownOptions } from 'rolldown';
 import { writeBankPages } from './server/bank-pages.ts';
-import { playsvideo, shellHash, sourcesHash, writeStamp } from './server/build-stamp.ts';
+import { partsHash, playsvideo, sourcesHash, writeStamp } from './server/build-stamp.ts';
 
 const at = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 // playsvideo sources: the byte-range branch for the Service Worker, the built current player for psvm.
@@ -22,29 +22,33 @@ const copyVendor: Plugin = {
 };
 
 // What the pages are built from, by content (server/build-stamp.ts): BUILD, the hash of the page sources,
-// which every test page reports as it starts (LAB_BUILD); and the hash of the remote's own built files,
-// which the remote reports (LAB_SHELL). The remote's script can't hold its own hash, so it is built with a
-// placeholder, hashed with it, and the hash then replaces it. www/build.json records both, for preflight.
+// which every test page reports as it starts (LAB_BUILD); and two hashes for the phone's remote, which it
+// reports: the loader's (LAB_SHELL: remote-loader.js and remote.html; a change needs a reload and a tap) and
+// the app's (LAB_APP: remote-app.js, remote-app.css and lab.css; swapped in place). A script can't hold its
+// own hash, so each is built with a placeholder, hashed with it, and the hash then replaces it. www/build.json
+// records all three, for preflight and for the app announcements (server/phones.ts).
 const BUILD = sourcesHash(at('.'));
 const SHELL_PLACEHOLDER = 'lab-shell-placeholder';
-let shell = '';
-const stamp: Plugin = {
-  name: 'build-stamp',
+const APP_PLACEHOLDER = 'lab-app-placeholder';
+const hashes = { shell: '', app: '' };
+// extra: the files besides the script that belong to the hash.
+const stamp = (part: keyof typeof hashes, placeholder: string, extra: string[]): Plugin => ({
+  name: `build-stamp-${part}`,
   generateBundle(_, bundle) {
     const chunks = Object.values(bundle)
       .flatMap((c) => (c.type === 'chunk' ? [c] : []))
       .sort((a, b) => a.fileName.localeCompare(b.fileName));
     const code = chunks.map((c) => c.code).join('\n');
-    // With the build hash in it, every page-source change would change the shell and need a reload.
-    if (code.includes(BUILD)) this.error('The remote embeds the page sources hash (LAB_BUILD): it must not.');
-    if (code.split(SHELL_PLACEHOLDER).length !== 2) this.error('The remote must hold LAB_SHELL exactly once.');
-    shell = shellHash([code, readFileSync(at('www/remote.html')), readFileSync(at('www/lab.css'))]);
-    for (const c of chunks) c.code = c.code.replace(SHELL_PLACEHOLDER, shell);
+    // With the build hash in it, every page-source change would change the hash and need a swap or a reload.
+    if (code.includes(BUILD)) this.error(`The remote ${part} embeds the page sources hash (LAB_BUILD): it must not.`);
+    if (!code.includes(placeholder)) this.error(`The remote ${part} must hold its hash placeholder.`);
+    hashes[part] = partsHash([code, ...extra.map((f) => readFileSync(at(f)))]);
+    for (const c of chunks) c.code = c.code.replaceAll(placeholder, hashes[part]);
   },
   writeBundle() {
-    writeStamp(at('www'), { build: BUILD, shell });
+    if (hashes.shell && hashes.app) writeStamp(at('www'), { build: BUILD, ...hashes });
   },
-};
+});
 
 // The results page's data, from every round in results/ (server/bank-pages.ts): www/results/bank.json
 // and each round's comparison data in www/data/.
@@ -64,7 +68,13 @@ const page = (
   input,
   plugins,
   resolve: { alias },
-  transform: { define: { LAB_BUILD: JSON.stringify(BUILD), LAB_SHELL: JSON.stringify(SHELL_PLACEHOLDER) } },
+  transform: {
+    define: {
+      LAB_BUILD: JSON.stringify(BUILD),
+      LAB_SHELL: JSON.stringify(SHELL_PLACEHOLDER),
+      LAB_APP: JSON.stringify(APP_PLACEHOLDER),
+    },
+  },
   platform: 'browser',
   output: {
     dir,
@@ -82,7 +92,12 @@ const worker = (input: string, file: string): RolldownOptions => ({
 });
 
 export default defineConfig([
-  page({ remote: 'ui/remote.ts' }, 'www', {}, [stamp]),
+  // Two builds of their own, so the code they share stays inside each script and a change to the app never
+  // changes the loader's files.
+  page({ 'remote-loader': 'ui/remote-loader.ts' }, 'www', {}, [stamp('shell', SHELL_PLACEHOLDER, ['www/remote.html'])]),
+  page({ 'remote-app': 'ui/remote-app.ts' }, 'www', {}, [
+    stamp('app', APP_PLACEHOLDER, ['www/remote-app.css', 'www/lab.css']),
+  ]),
   // its own build, so the code it shares with the remote stays inside each script, not a chunk in www/
   page({ idle: 'ui/idle.ts' }, 'www'),
   page({ page: 'ui/sws-page.ts' }, 'www/sws'),

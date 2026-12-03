@@ -1,10 +1,11 @@
-// The remote's status pill (www/remote.html, ui/pill.ts) at a phone's width: its longest texts show whole.
+// The remote's status pill (www/remote.html, ui/remote-markup.ts, ui/pill.ts) at a phone's width: its longest texts show whole.
 // A round of 12 tests of the longest page name, its last test on its last jump, and the round done with
-// every run failed (the remote adds " · N failed").
+// every run failed (the app adds " · N failed").
 import { readFileSync } from 'node:fs';
 import type { Page } from 'playwright';
 import type { LabEvent, Stored } from '../ui/events.ts';
 import { pill } from '../ui/pill.ts';
+import { MARKUP } from '../ui/remote-markup.ts';
 import { reduce } from '../ui/round.ts';
 
 const PAGE = 'sws/index.html?exact=1&tail=exact&stream=1&ahead=3&frame=0&bw=15000';
@@ -34,13 +35,15 @@ function texts(): string[] {
   });
 }
 
-// www/remote.html without its script, to serve.
+// www/remote.html without its script, with the app's markup (ui/remote-markup.ts) and styles, to serve.
 export const remotePage = () => ({
   contentType: 'text/html',
-  body: readFileSync('www/remote.html', 'utf8').replace(/<script[^>]*><\/script>/, ''),
+  body: readFileSync('www/remote.html', 'utf8')
+    .replace(/<script[^>]*><\/script>/, '<link rel="stylesheet" href="/remote-app.css">')
+    .replace('<div id="app"></div>', `<div id="app">${MARKUP}</div>`),
 });
 
-// The remote page without its script; each text in the pill as ui/remote.ts shows it. Returns what doesn't fit.
+// The remote page without its script; each text in the pill as ui/remote-app.ts shows it. Returns what doesn't fit.
 export async function checkPill(page: Page, url: string, shot: string): Promise<string[]> {
   await page.goto(url);
   const cut: string[] = [];

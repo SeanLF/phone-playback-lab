@@ -147,6 +147,7 @@ export async function checkTestPage(browser: Browser, output: string): Promise<v
     [`${origin}/lab.css`]: { contentType: 'text/css', body: readFileSync('www/lab.css', 'utf8') },
     [`${origin}/sws/page.js`]: { contentType: 'text/javascript', body: bundle },
     [`${origin}/remote.html`]: remotePage(),
+    [`${origin}/remote-app.css`]: { contentType: 'text/css', body: readFileSync('www/remote-app.css', 'utf8') },
     ...(await releaseFiles(origin)),
   };
   for (const width of [320, 390, 1280]) {

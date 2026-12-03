@@ -29,7 +29,17 @@ function fulfill(route: Route, path: string, query: string): Promise<void> {
   const contentType = { html: 'text/html', css: 'text/css', js: 'text/javascript' }[path.split('.').at(-1) ?? ''];
   if (
     !contentType ||
-    !['/remote.html', '/idle.html', '/lab.css', '/remote.js', testPage, '/sws/page.js', '/sws/test.js'].includes(path)
+    ![
+      '/remote.html',
+      '/idle.html',
+      '/lab.css',
+      '/remote-app.css',
+      '/remote-loader.js',
+      '/remote-app.js',
+      testPage,
+      '/sws/page.js',
+      '/sws/test.js',
+    ].includes(path)
   )
     return route.fulfill({ status: 204 });
   const source = readFileSync(`www${path}`, 'utf8');

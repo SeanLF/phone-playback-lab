@@ -1,14 +1,16 @@
 // The lab's control plane: an oRPC router (Valibot schemas) on the Hono app, at /ctl/rpc. tools/run.ts
 // and tools/ctl.ts call it with a typed client (ControlClient).
 //   phone.status   every phone's state: connected (a stream open and an answer to the Mac's pings within
-//                  10 s), ms since it last answered (quietMs), screen, hash of its remote's own files (shell)
+//                  10 s), ms since it last answered (quietMs), screen, hashes of its remote's loader (shell)
+//                  and app (app)
 //   phone.go       loads a page on a phone, into one slot of `of`, or with frame=0 into the remote's own
 //                  document (ui/slots.ts); not during a round
 //   phone.reload   reloads a phone's remote
 //   link.get/set/clear   the simulated bad link; keys left out of set go back to 0; set and clear
 //                  not during a round
 //   round.start    runs a round (server/runner.ts) unless the preflight refuses it (REFUSED, every
-//                  failing check with what to do); it names its link: sim, or link wifi or cellular
+//                  failing check with what to do; first it pushes a stale app to the phone and waits
+//                  a few seconds for it to report the new one); it names its link: sim, or link wifi or cellular
 //   round.status   the running round, the last one's outcome, the link, the phone, and what the
 //                  preflight would refuse now
 //   round.abort    stops the round, if any; always clears the link and idles the phone
@@ -40,7 +42,7 @@ const LinkInput = v.object({
 });
 // Lower case: macOS file names ignore case, so Events.jsonl is events.jsonl.
 const RESERVED_NAMES = new Set(['events', 'latest']);
-const Checks = v.picklist(['phone', 'awake', 'build', 'source', 'page', 'link', 'round', 'name']);
+const Checks = v.picklist(['phone', 'awake', 'build', 'source', 'page', 'app', 'link', 'round', 'name']);
 const RoundInput = v.pipe(
   v.object({
     // Not a name the lab writes itself: a round's results go to runs/<name>.jsonl and www/data/<name>.json.
@@ -133,13 +135,13 @@ function controlRouter({ phones, link, runner, taken }: ControlDeps) {
       clear: os.handler(() => setLink({ delayMs: 0, jitterMs: 0, slowPct: 0, bwKbps: 0 })),
     },
     round: {
-      start: refused.input(RoundInput).handler(({ input, errors }) => {
+      start: refused.input(RoundInput).handler(async ({ input, errors }) => {
         if (taken(input.name)) {
           const why = `A round named ${input.name} already has results (runs/${input.name}.jsonl): pick another name.`;
           throw errors.REFUSED({ message: why, data: { refusals: [{ check: 'name', why }] } });
         }
         const { sim, link, desktop, ...rest } = input;
-        const r = runner.start({
+        const r = await runner.start({
           ...rest,
           ...(desktop && { desktop, concurrency: desktop.length, staggerMs: 0 }),
           // RoundInput's check: a round without sim names its link.

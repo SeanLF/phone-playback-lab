@@ -19,18 +19,20 @@ import type { Link } from './files.ts';
 import { type LabOptions, lab } from './lab.ts';
 
 export const HEAD = 'a'.repeat(40);
-// Page sources and shells, by hash: the current ones and older ones.
+// Page sources, remote shells and apps, by hash: the current ones and older ones.
 export const SRC = 'c'.repeat(64);
 export const OLD_SRC = 'd'.repeat(64);
 export const SHELL = 'e'.repeat(64);
 export const OLD_SHELL = 'f'.repeat(64);
+export const APP = '1'.repeat(64);
+export const OLD_APP = '2'.repeat(64);
 const stops: (() => void)[] = [];
 export const stopAll = () => {
   for (const stop of stops.splice(0)) stop();
 };
 
 export async function start(o: Partial<LabOptions> & { stamp?: Stamp | null } = {}) {
-  const { stamp = { build: SRC, shell: SHELL }, ...opts } = o;
+  const { stamp = { build: SRC, shell: SHELL, app: APP }, ...opts } = o;
   const dir = mkdtempSync(join(tmpdir(), 'lab-'));
   const www = opts.www ?? join(dir, 'www');
   mkdirSync(www, { recursive: true });
@@ -59,11 +61,11 @@ export async function start(o: Partial<LabOptions> & { stamp?: Stamp | null } = 
   });
   const url = `http://127.0.0.1:${port}`;
   const ctl = control(port);
-  // The fake remote; its shell and its test pages' build are www/build.json's unless given, at path (default
+  // The fake remote; its shell, app and its test pages' build are www/build.json's unless given, at path (default
   // /remote.html).
   const phone = (
     screen: 'awake' | 'unguarded' | 'hidden' = 'awake',
-    o: { id?: string; shell?: string; pages?: string; path?: string } = {},
+    o: { id?: string; shell?: string; app?: string; update?: boolean; pages?: string; path?: string } = {},
   ) =>
     fakeRemote(url, { screen, ...o }).then((f) => {
       stops.push(f.close);

@@ -31,6 +31,7 @@ export interface LabOptions {
   built?: () => Stamp | null;
   uncommitted?: () => boolean;
   pageTimeoutMs?: number;
+  appWaitMs?: number;
   wakeTimeoutMs?: number;
   // How often the phones are pinged, and how long one may go without answering (server/phones.ts).
   pingMs?: number;
@@ -62,10 +63,12 @@ function saver(o: LabOptions): RunnerDeps['save'] {
 
 export function lab(o: LabOptions): { app: Hono; control: Hono } {
   const events = eventRoutes(join(o.runs, 'events.jsonl'));
-  const ph = phones(events.record, {
-    pingMs: o.pingMs ?? HEARTBEAT.pingMs,
-    silentMs: o.silentMs ?? HEARTBEAT.silentMs,
-  });
+  const built = o.built ?? (() => readStamp(o.www));
+  const ph = phones(
+    events.record,
+    { pingMs: o.pingMs ?? HEARTBEAT.pingMs, silentMs: o.silentMs ?? HEARTBEAT.silentMs },
+    () => built()?.app ?? null,
+  );
   events.subscribe(ph.observe);
   const run = runner({
     phones: ph,
@@ -73,10 +76,11 @@ export function lab(o: LabOptions): { app: Hono; control: Hono } {
     events,
     head: o.head ?? (() => execFileSync('git', ['rev-parse', 'HEAD'], { cwd: o.repo, encoding: 'utf8' }).trim()),
     sources: o.sources ?? (() => sourcesHash(o.repo)),
-    built: o.built ?? (() => readStamp(o.www)),
+    built,
     uncommitted: o.uncommitted ?? (() => uncommittedSources(o.repo)),
     save: saver(o),
     pageTimeoutMs: o.pageTimeoutMs ?? 150_000,
+    appWaitMs: o.appWaitMs ?? 5000,
     wakeTimeoutMs: o.wakeTimeoutMs ?? 15 * 60_000,
   });
   events.tagWith(run.eventDevice);

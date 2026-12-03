@@ -1,8 +1,8 @@
 // A stand-in for the phone's remote page, to check the runner and the control plane without the phone:
 // holds /ctl/events as www/remote.html does, tells the server its shell and screen as the remote does,
 // and "loads" each test by posting its events, starting with the page's build, as ui/report.ts does.
-//   LAB_PORT=47399 node tools/fake-remote.ts [--id phone] [--shell HASH]
-// The shell defaults to the server's www/build.json, as if the remote had just loaded, and so does each
+//   LAB_PORT=47399 node tools/fake-remote.ts [--id phone] [--shell HASH] [--app HASH]
+// The shell and the app default to the server's www/build.json, as if the remote had just loaded, and so does each
 // test page's build (pages: HASH stands for a stale page). A page's fake=
 // query says what the test does: fake=12000 makes a startup and five jumps over 12 s then test-done;
 // fake=fail sends test-failed after 3 s; fake=hang sends nothing past its build (the runner times it out). Loading a
@@ -11,7 +11,9 @@
 // test-failed, as the remote does, unless the fake remote is at /sws/remote.html (path) and alone; else
 // run alone, its arm marked -frameless, and unmounted by whatever comes next. It answers the Mac's pings
 // (POST /ctl/alive), as the remote does, until it goes silent: a phone whose network vanished without
-// closing its stream. Prints every control message, and flags a test loaded over one still running. Tests
+// closing its stream. An `app` event naming another app than it runs swaps it as the remote's loader does
+// (ui/remote-loader.ts): its pages unload, and it reports the new app (a remote with `update: false` ignores
+// them, as one whose new app failed to load would). Prints every control message, and flags a test loaded over one still running. Tests
 // use fakeRemote().
 import { parseArgs } from 'node:util';
 import type { LabEvent } from '../ui/events.ts';
@@ -26,6 +28,9 @@ export interface FakeRemoteOptions {
   // The remote's shell hash, and the build the test pages report (default: www/build.json's, read at each
   // load, as a fresh page would be).
   shell?: string;
+  // The app it runs (default: www/build.json's); whether it takes the app the server announces (default: yes).
+  app?: string;
+  update?: boolean;
   pages?: string;
   // Where the remote page is (default /remote.html; /sws/remote.html can run tests without an iframe).
   path?: string;
@@ -41,6 +46,8 @@ export interface FakeRemote {
   screen: (state: Screen) => Promise<void>;
   // Drops the control stream, as a phone losing its connection.
   close: () => void;
+  // The app hashes it swapped to, in order.
+  swaps: string[];
   // The phone's network vanishes (true) with its stream left open, as a suspended tunnel does: it stops
   // answering pings and sending events, and its pages' pending events are lost. false: it is back.
   silent: (on: boolean) => void;
@@ -50,7 +57,8 @@ export async function fakeRemote(server: string, o: FakeRemoteOptions): Promise<
   const id = o.id ?? 'phone';
   const log = o.log ?? (() => {});
   let silent = false;
-  const built = async () => (await (await fetch(`${server}/build.json`)).json()) as { build: string; shell: string };
+  const built = async () =>
+    (await (await fetch(`${server}/build.json`)).json()) as { build: string; shell: string; app: string };
   const emit = async (event: LabEvent) => {
     if (silent) return log(`event lost (silent): ${event.type}`);
     await fetch(`${server}/events`, {
@@ -120,12 +128,31 @@ export async function fakeRemote(server: string, o: FakeRemoteOptions): Promise<
   }
 
   const messages: Go[] = [];
+  const swaps: string[] = [];
+  let app = o.app ?? (await built()).app;
+  let screenState: Screen = o.screen ?? 'awake';
+  const report = async () => {
+    await emit({ type: 'remote', phone: id, shell: o.shell ?? (await built()).shell, app });
+    await emit({ type: 'screen', phone: id, state: screenState });
+  };
+  // The announced app replaces the running one: the page is rebuilt (nothing in its slots), and the phone says so.
+  async function swap(hash: string): Promise<void> {
+    if (silent || o.update === false || hash === app) return;
+    log(`app ${hash.slice(0, 9)}`);
+    for (const slot of [...shown.keys()]) unload(slot);
+    app = hash;
+    swaps.push(hash);
+    await report();
+  }
   function load(msg: Go): void {
     messages.push(msg);
     log(`go ${JSON.stringify(msg)}`);
     if (msg.go === 'reload-remote') {
       void built().then(
-        ({ shell }) => emit({ type: 'remote', phone: id, shell }),
+        (b) => {
+          app = o.app ?? b.app;
+          return report();
+        },
         () => log('reload: no build.json'),
       );
       return;
@@ -166,8 +193,7 @@ export async function fakeRemote(server: string, o: FakeRemoteOptions): Promise<
   const res = await fetch(`${server}/ctl/events?page=remote&id=${id}`, { signal: stop.signal });
   if (!res.ok || !res.body) throw new Error(`no control stream: ${res.status}`);
   log('connected');
-  await emit({ type: 'remote', phone: id, shell: o.shell ?? (await built()).shell });
-  await emit({ type: 'screen', phone: id, state: o.screen ?? 'awake' });
+  await report();
   const body = res.body;
   // The SSE event's name: messages carry pages; pings ask for an answer.
   let event = 'message';
@@ -176,6 +202,7 @@ export async function fakeRemote(server: string, o: FakeRemoteOptions): Promise<
     else if (line.startsWith('event:')) event = line.slice(6).trim();
     else if (!line.startsWith('data:')) return;
     else if (event === 'ping') answer();
+    else if (event === 'app') void swap(line.slice(5).trim());
     else if (!silent) load(JSON.parse(line.slice(5)) as Go);
   };
   void (async () => {
@@ -195,8 +222,10 @@ export async function fakeRemote(server: string, o: FakeRemoteOptions): Promise<
 
   return {
     messages,
+    swaps,
     async screen(state) {
       if (state === 'hidden') for (const slot of [...shown.keys()]) unload(slot);
+      screenState = state;
       await emit({ type: 'screen', phone: id, state });
     },
     close: () => stop.abort(),
@@ -209,11 +238,14 @@ export async function fakeRemote(server: string, o: FakeRemoteOptions): Promise<
 
 if (import.meta.main) {
   const server = `http://127.0.0.1:${process.env['LAB_PORT'] || 47099}`;
-  const { values } = parseArgs({ options: { id: { type: 'string', default: 'phone' }, shell: { type: 'string' } } });
+  const { values } = parseArgs({
+    options: { id: { type: 'string', default: 'phone' }, shell: { type: 'string' }, app: { type: 'string' } },
+  });
   const t0 = Date.now();
   await fakeRemote(server, {
     id: values.id,
     ...(values.shell ? { shell: values.shell } : {}),
+    ...(values.app ? { app: values.app } : {}),
     log: (line) => console.log(`+${((Date.now() - t0) / 1000).toFixed(1).padStart(6)} s  ${line}`),
   });
 }

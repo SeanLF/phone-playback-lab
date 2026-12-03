@@ -5,7 +5,7 @@ import { type LabEvent, MAX_DESKTOP_REMOTES, type Stored } from '../ui/events.ts
 import type { Summary } from '../ui/results-data.ts';
 import { stalePage } from './build-stamp.ts';
 import type { Link } from './files.ts';
-import { desktopReady, lostWhy, type Refusal, roundPreflight } from './preflight.ts';
+import { desktopReady, lostWhy, type Refusal, roundPreflight, updateApps } from './preflight.ts';
 import type { Last, Run, RunnerDeps, Spec } from './runner-types.ts';
 import { type Decision, decide, ended, slots, started } from './schedule.ts';
 
@@ -219,8 +219,9 @@ export function runner(d: RunnerDeps) {
     running: () => active?.spec.name ?? null,
     eventDevice,
 
-    // Starts a round unless a check refuses it; returns the round's id and its tests, or the refusals.
-    start(spec: Spec): { ok: true; id: string; tests: string[] } | { ok: false; refusals: Refusal[] } {
+    // Starts a round unless a check refuses it (after pushing a stale app); returns its id and tests, or the refusals.
+    async start(spec: Spec): Promise<{ ok: true; id: string; tests: string[] } | { ok: false; refusals: Refusal[] }> {
+      await updateApps(d, targets(spec));
       const refusals = roundPreflight(d, targets(spec), active?.spec.name ?? null, true, !!spec.desktop);
       if (refusals.length) return { ok: false, refusals };
       const queue = spec.pages.map(({ page, label }, i) => ({ test: newTest(i + 1), page, label }));

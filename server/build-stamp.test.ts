@@ -14,7 +14,7 @@ import { type Lab, OLD_SRC, round, SRC, start, status, stopAll, until } from './
 
 afterEach(stopAll);
 
-// A repo's tree: a test page, the remote and a doc.
+// A repo's tree: a test page, the remote's loader and app, and a doc.
 function repo(): string {
   const dir = mkdtempSync(join(tmpdir(), 'lab-repo-'));
   const put = (f: string, text: string) => {
@@ -22,8 +22,9 @@ function repo(): string {
     writeFileSync(join(dir, f), text);
   };
   put('ui/sws.ts', 'export const page = 1;\n');
-  put('ui/remote.ts', 'export const remote = 1;\n');
-  put('www/remote.html', '<script type="module" src="/remote.js"></script>\n');
+  put('ui/remote-loader.ts', 'export const loader = 1;\n');
+  put('ui/remote-app.ts', 'export const app = 1;\n');
+  put('www/remote.html', '<script type="module" src="/remote-loader.js"></script>\n');
   put('www/sws/index.html', '<script type="module" src="page.js"></script>\n');
   put('docs/decisions.md', '# Decisions\n');
   return dir;
@@ -34,8 +35,11 @@ const edit = (dir: string, f: string) => writeFileSync(join(dir, f), `${readFile
 // remote's built files: here, of the remote's sources.
 const build = (dir: string) => {
   const shell = createHash('sha256');
-  for (const f of ['ui/remote.ts', 'www/remote.html']) shell.update(readFileSync(join(dir, f)));
-  writeStamp(join(dir, 'www'), { build: sourcesHash(dir), shell: shell.digest('hex') });
+  for (const f of ['ui/remote-loader.ts', 'www/remote.html']) shell.update(readFileSync(join(dir, f)));
+  const app = createHash('sha256')
+    .update(readFileSync(join(dir, 'ui/remote-app.ts')))
+    .digest('hex');
+  writeStamp(join(dir, 'www'), { build: sourcesHash(dir), shell: shell.digest('hex'), app });
 };
 
 // What a round would be refused for now, and the remote reloads the Mac asked for so far.
@@ -78,9 +82,9 @@ describe('pages identified by content', () => {
     expect(reloads(f)).toBe(0);
   });
 
-  it("a change to the remote: refused until rebuilt, then until the phone's remote reloads", async () => {
+  it("a change to the remote's loader: refused until rebuilt, then until the phone's remote reloads", async () => {
     const { dir, l } = await lab();
-    edit(dir, 'ui/remote.ts');
+    edit(dir, 'ui/remote-loader.ts');
     expect(await refused(l)).toEqual(['build']);
     build(dir);
     expect(await refused(l)).toEqual(['page']);

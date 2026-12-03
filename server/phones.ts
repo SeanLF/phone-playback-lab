@@ -1,7 +1,11 @@
-// The phones' remotes (www/remote.html, ui/remote.ts). Each holds a control stream (GET /events here,
+// The phones' remotes (www/remote.html, ui/remote-loader.ts, ui/remote-app.ts). Each holds a control stream (GET /events here,
 // Server-Sent Events) that the Mac sends pages down, as { go } messages (ui/slots.ts). What each phone
 // last told us is its state: connected (recorded as connection events), its screen and the hash of its
-// remote's own built files (screen and remote events it posts to /events).
+// remote loader's and app's built files (screen and remote events it posts to /events).
+//
+// Each stream is also told the current app hash, as an `app` event (data: the hash): when it opens, and
+// whenever www/build.json's app changes (re-read at each ping, so within pingMs of a build). The remote's
+// loader swaps its app for that version without reloading (ui/remote-loader.ts).
 //
 // Connected means a stream is open and the phone answered within silentMs. A stream's socket stays open
 // when the phone's network vanishes (round base3: its Tailscale tunnel suspended), so every pingMs the Mac
@@ -28,6 +32,8 @@ export interface PhoneState {
   // As last reported; null until it reports.
   screen: Screen | null;
   shell: string | null;
+  // The hash of the app it runs, as last reported; null until it reports.
+  app: string | null;
   // How long since it last answered, in ms, while it has a stream open; null without one.
   quietMs: number | null;
 }
@@ -46,6 +52,8 @@ interface Client {
   stream: SSEStreamingApi;
   // The request's socket under the Node server (absent for app.request in tests).
   socket: Socket | undefined;
+  // The app hash this stream was last told.
+  told: string | null;
 }
 
 // What a phone is sent: a page for one of its slots, or 'reload-remote' to reload the remote itself.
@@ -57,13 +65,21 @@ export interface Phones {
   list: () => PhoneState[];
   // Sends to phone `to` ('all': every phone); counts a phone once any of its streams gets the message.
   send: (to: string, msg: Message) => Promise<number>;
+  // Tells phone `to` the app hash now, whether or not it was told before; counts a phone once any of its
+  // streams gets it.
+  announce: (to: string, app: string) => Promise<number>;
   // Feeds the phones' own events (screen, remote) into their state.
   observe: (e: Stored) => void;
 }
 
 type Kept = Omit<PhoneState, 'quietMs'>;
 
-export function phones(record: (e: LabEvent) => void, beat: Heartbeat = HEARTBEAT): Phones {
+// app: the app hash www/build.json holds now (null: no build).
+export function phones(
+  record: (e: LabEvent) => void,
+  beat: Heartbeat = HEARTBEAT,
+  app: () => string | null = () => null,
+): Phones {
   const clients = new Set<Client>();
   const states = new Map<string, Kept>();
   // When each phone last answered (Date.now()).
@@ -71,7 +87,7 @@ export function phones(record: (e: LabEvent) => void, beat: Heartbeat = HEARTBEA
   const state = (id: string): Kept => {
     let s = states.get(id);
     if (!s) {
-      s = { id, ua: '?', connected: false, since: null, screen: null, shell: null };
+      s = { id, ua: '?', connected: false, since: null, screen: null, shell: null, app: null };
       states.set(id, s);
     }
     return s;
@@ -121,6 +137,13 @@ export function phones(record: (e: LabEvent) => void, beat: Heartbeat = HEARTBEA
     }
   }
 
+  // Sends a stream the app hash now, unless it was told that one already (again: even then).
+  async function tell(client: Client, again: boolean, hash = app()): Promise<void> {
+    if (!hash || (!again && client.told === hash)) return;
+    client.told = hash;
+    await write(client, () => client.stream.writeSSE({ event: 'app', data: hash })).catch(() => {});
+  }
+
   const routes = new Hono();
   routes.get('/events', (c) => {
     const ua = /iPhone|Macintosh/.exec(c.req.header('user-agent') ?? '')?.[0] ?? '?';
@@ -130,6 +153,7 @@ export function phones(record: (e: LabEvent) => void, beat: Heartbeat = HEARTBEA
         id,
         stream,
         socket: (c.env as { incoming?: IncomingMessage } | undefined)?.incoming?.socket,
+        told: null,
       };
       clients.add(client);
       const s = state(id);
@@ -147,19 +171,21 @@ export function phones(record: (e: LabEvent) => void, beat: Heartbeat = HEARTBEA
       const timer = setInterval(() => {
         listen(id);
         void write(client, () => stream.writeSSE({ event: 'ping', data: '' })).catch(() => {});
+        void tell(client, false);
       }, beat.pingMs);
       stream.onAbort(() => {
         clearInterval(timer);
         clients.delete(client);
         if (streaming(id)) return;
         // With no stream left, what it said about its screen and shell no longer holds.
-        Object.assign(s, { connected: false, since: null, screen: null, shell: null });
+        Object.assign(s, { connected: false, since: null, screen: null, shell: null, app: null });
         record({ type: 'connection', phone: id, state: 'closed' });
       });
       // The stream stays open until the phone (or the server) closes it.
       const closed = new Promise<void>((resolve) => stream.onAbort(resolve));
       // A first line, so the response's headers go now and the remote's EventSource opens.
       await write(client, () => stream.writeln(': open\n')).catch(() => {});
+      await tell(client, false);
       await closed;
     });
   });
@@ -193,6 +219,10 @@ export function phones(record: (e: LabEvent) => void, beat: Heartbeat = HEARTBEA
       const sent = await Promise.allSettled([...targets.values()].map((peers) => Promise.any(peers)));
       return sent.filter((r) => r.status === 'fulfilled').length;
     },
+    async announce(to, hash) {
+      const sent = [...clients].filter((k) => k.id === to).map((k) => tell(k, true, hash).then(() => k));
+      return (await Promise.all(sent)).filter((k) => !k.stream.aborted && !k.stream.closed).length;
+    },
     // Only the word of a phone with a stream open counts: a beacon that lands after its stream closed
     // (the 'hidden' sent as the screen locks) must not stand for it once it reconnects. It is an answer.
     observe(e) {
@@ -200,7 +230,7 @@ export function phones(record: (e: LabEvent) => void, beat: Heartbeat = HEARTBEA
       if (!s || !streaming(s.id)) return;
       answered(s.id);
       if (e.type === 'screen') s.screen = e.state;
-      if (e.type === 'remote') s.shell = e.shell;
+      if (e.type === 'remote') Object.assign(s, { shell: e.shell, app: e.app });
     },
   };
 }

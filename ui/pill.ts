@@ -1,4 +1,4 @@
-// What the phone's pill says about a round (ui/remote.ts draws it). Pure: no DOM; times are epoch ms.
+// What the phone's pill says about a round (ui/remote-app.ts draws it). Pure: no DOM; times are epoch ms.
 import { progress, type RoundState } from './round.ts';
 
 // How long a finished round's result stays on the pill before it goes back to Ready.

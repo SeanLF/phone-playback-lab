@@ -6,7 +6,7 @@ import type { Link } from './files.ts';
 import type { PhoneState, Phones } from './phones.ts';
 import type { RunnerDeps } from './runner-types.ts';
 
-type Check = 'phone' | 'awake' | 'build' | 'source' | 'page' | 'link' | 'round';
+type Check = 'phone' | 'awake' | 'build' | 'source' | 'page' | 'app' | 'link' | 'round';
 
 export interface Refusal {
   check: Check;
@@ -63,11 +63,18 @@ const CHECKS: Record<Check, (f: Facts, p: PhoneState | undefined) => string | nu
     return `The pages in www/ are built from other page sources (${short(f.built.build)}) than the tree has now (${short(f.sources)}): run \`mise run build\`.`;
   },
   source: (f) => (f.uncommitted ? 'Page sources have uncommitted changes: commit them first.' : null),
-  // Only the remote's own files: a test page loads fresh for each test, and reports its build itself.
+  // Only the remote loader's own files: a test page loads fresh for each test and reports its build itself,
+  // and the remote's app is swapped in place (the app check). A loader from before needs a reload, and a tap.
   page: (f, p) =>
     !p || f.built === null || p.shell === f.built.shell
       ? null
       : `The ${f.desktop ? 'desktop' : "phone's"} remote (${p.shell ? short(p.shell) : 'unknown'}) is not the one in www/ (${short(f.built.shell)}): reload it (phone.reload).`,
+  // The remote's app: the server announces it and the runner waits for the phone to report it (server/runner.ts);
+  // what is left is a remote that didn't take it. Not while the loader itself is out of date: that reload fixes both.
+  app: (f, p) =>
+    !p || f.built === null || p.shell !== f.built.shell || p.app === f.built.app
+      ? null
+      : `The ${f.desktop ? 'desktop' : "phone's"} remote didn't update: it runs app ${p.app ? short(p.app) : 'unknown'}, www/ has ${short(f.built.app)} (phone.reload).`,
   link: (f) => {
     const on = (Object.entries(f.link) as [keyof Link, number][]).filter(([, n]) => n !== 0);
     return on.length
@@ -101,7 +108,7 @@ export function roundPreflight(
   };
   return targets.flatMap((to, i) =>
     preflight({ ...facts, to, desktop, phone: d.phones.get(to) }).flatMap((r) => {
-      const remoteCheck = r.check === 'phone' || r.check === 'awake' || r.check === 'page';
+      const remoteCheck = ['phone', 'awake', 'page', 'app'].includes(r.check);
       if (remoteCheck && desktop) return [{ ...r, why: `Desktop remote ${i + 1} (${to}): ${r.why}` }];
       return i === 0 ? [r] : [];
     }),
@@ -122,4 +129,19 @@ export function desktopReady(phones: Phones, ids: string[]): true {
   });
   if (i !== -1) throw new Error(`Desktop remote ${i + 1} disconnected or became hidden.`);
   return true;
+}
+
+// Pushes the app in www/ to each connected remote whose loader is current but whose app is not, then waits
+// until they report it, at most appWaitMs.
+export async function updateApps(d: RunnerDeps, remotes: string[]): Promise<void> {
+  const built = d.built();
+  if (!built) return;
+  const stale = remotes.filter((id) => {
+    const p = d.phones.get(id);
+    return p?.connected && p.shell === built.shell && p.app !== built.app;
+  });
+  await Promise.all(stale.map((id) => d.phones.announce(id, built.app)));
+  const end = Date.now() + d.appWaitMs;
+  while (stale.some((id) => d.phones.get(id)?.app !== built.app) && Date.now() < end)
+    await new Promise((resolve) => setTimeout(resolve, 50));
 }

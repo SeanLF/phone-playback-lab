@@ -1,0 +1,43 @@
+/* The remote app's styles (ui/remote-app.ts adds this file and lab.css, versioned by the app's hash, and removes them when it stops) */
+/* One frame per slot (ui/remote-frames.ts), stacked in equal rows so every slot's video is on screen */
+#frames { position: fixed; inset: 0; display: flex; flex-direction: column; }
+body[data-loading] #frames { visibility: hidden; }
+#frames[hidden], #solo[hidden] { display: none; }
+/* A test without an iframe (ui/remote-frames.ts): padded as a test page's body is (lab.css) */
+#solo { position: fixed; inset: 0; overflow: auto; background: var(--bg);
+  padding: calc(env(safe-area-inset-top, 0px) + 40px) 12px calc(env(safe-area-inset-bottom, 0px) + 16px); }
+.frame-slot { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; }
+.frame-slot + .frame-slot { border-top: 1px solid var(--sep); }
+iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--bg); }
+/* The same black box as the test video, while a frame navigates or a module loads. */
+.frame-slot[data-pending]::after, #solo > main:empty::before {
+  content: ""; display: block; aspect-ratio: 16 / 9; border-radius: 8px; background: var(--video-bg);
+}
+.frame-slot[data-pending]::after { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 40px); inset-inline: 12px; pointer-events: none; }
+.pill {
+  position: fixed; z-index: 2; top: calc(env(safe-area-inset-top, 0px) + 4px); left: 50%; transform: translateX(-50%);
+  max-width: calc(100% - 24px); display: flex; align-items: center; gap: 7px; padding: 5px 12px;
+  border-radius: 999px; font: 500 12px -apple-system, system-ui, sans-serif; color: var(--fg);
+  background: rgb(250 250 252 / 0.72);
+  -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
+  box-shadow: 0 1px 6px rgb(0 0 0 / 0.15); user-select: none; -webkit-user-select: none;
+}
+@media (prefers-color-scheme: dark) { .pill { background: rgb(31 31 34 / 0.72); } }
+body[data-loading] #bar { display: none; }
+#bar span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+#dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+#bar[data-state="connected"] #dot { background: var(--ok); }
+#bar[data-state="running"] #dot { background: var(--accent); }
+#bar[data-state="error"] #dot { background: var(--bad); }
+#msg .bad { color: var(--bad); font-weight: inherit; }
+/* Round progress: a ring that fills as the round's stops finish (ui/remote-app.ts sets --p, 0..1) */
+#ring { display: none; flex: none; width: 15px; height: 15px; margin: -1px 0; rotate: -90deg; fill: none; stroke-width: 2.5; }
+#ring .track { stroke: var(--seg); }
+#ring .fill { stroke: var(--accent); stroke-linecap: round; stroke-dasharray: calc(var(--p, 0) * 100) 100;
+  transition: stroke-dasharray 300ms ease-out; }
+#bar[data-progress] #ring { display: block; }
+#bar[data-progress] #dot { display: none; }
+#bar[data-state="done"] .fill { stroke: var(--ok); }
+#bar[data-state="error"] #ring { display: none; }
+#bar[data-state="error"] #dot { display: block; }
+@media (prefers-reduced-motion: reduce) { #ring .fill { transition: none; } }

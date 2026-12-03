@@ -45,6 +45,8 @@ export interface RunnerDeps {
   // Writes the round's results; returns its summary per arm, and where it was banked (or why not).
   save: (round: Finished) => Promise<{ summary: Summary[]; bank: string }>;
   pageTimeoutMs: number;
+  // How long round.start waits for a remote to report the app it was pushed.
+  appWaitMs: number;
   wakeTimeoutMs: number;
 }
 
