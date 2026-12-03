@@ -1,12 +1,19 @@
 // Which network the phone really reaches the Mac over, from Tailscale's own view of the phone
 // (`tailscale status --json`, a peer's CurAddr) against the Mac's LAN addresses. A round only declares its link
 // (--sim, --link wifi|cellular); this measures it (server/preflight.ts refuses a mismatch, the bank records it).
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { type NetworkInterfaceInfo, networkInterfaces } from 'node:os';
+import { promisify } from 'node:util';
 
-// wifi: the phone's direct address is in a subnet the Mac is on. other: a direct address elsewhere, or only
-// through a relay. unknown: no phone found among the peers, or it is offline.
-export type PhoneLink = 'wifi' | 'other' | 'unknown';
+const run = promisify(execFile);
+
+// wifi: the phone's direct address is in a subnet the Mac is on. other: a direct address elsewhere. relay: still
+// only through a relay after Tailscale tried for a direct path, so its network can't be told. unknown: no phone
+// found among the peers, it is offline, or its address can't be read (IPv6, unparseable, no answer).
+export type PhoneLink = 'wifi' | 'other' | 'relay' | 'unknown';
+
+// What `tailscale ping` found: the last pong's path, a direct "ip:port" or a relay (DERP).
+export type Ping = { direct: string } | 'relay';
 
 // What a peer in `tailscale status --json` (.Peer[*]) says; only the fields read here.
 export interface Peer {
@@ -14,6 +21,7 @@ export interface Peer {
   DNSName?: string;
   OS?: string;
   Online?: boolean;
+  TailscaleIPs?: string[];
   CurAddr?: string;
   Relay?: string;
 }
@@ -49,11 +57,22 @@ function maskInt(mask: string): number | null {
 
 const sameSubnet = (a: number, b: number, mask: number) => (a & mask) >>> 0 === (b & mask) >>> 0;
 
-export function phoneLink(peer: Peer | undefined, macAddrs: MacAddr[]): PhoneLink {
+// An IPv4 from "ip:port", also as an IPv4-mapped IPv6 ("[::ffff:ip]:port"); anything else (real IPv6) is null.
+function directIpv4(addr: string): number | null {
+  const m = /^(?:\[::ffff:(\d{1,3}(?:\.\d{1,3}){3})\]|(\d{1,3}(?:\.\d{1,3}){3})):\d+$/i.exec(addr);
+  const ip = m?.[1] ?? m?.[2];
+  return ip ? ipInt(ip) : null;
+}
+
+// ping: what `tailscale ping` found, which beats the peer's CurAddr (a status line that is empty when the path
+// is idle or not yet direct); undefined: it gave no answer.
+export function phoneLink(peer: Peer | undefined, macAddrs: MacAddr[], ping?: Ping): PhoneLink {
   if (!peer?.Online) return 'unknown';
-  const m = /^(\d{1,3}(?:\.\d{1,3}){3}):\d+$/.exec(peer.CurAddr ?? '');
-  const theirs = m?.[1] ? ipInt(m[1]) : null;
-  if (theirs === null) return 'other';
+  const seen = ping ?? (peer.CurAddr ? { direct: peer.CurAddr } : undefined);
+  if (!seen) return 'unknown';
+  if (seen === 'relay') return 'relay';
+  const theirs = directIpv4(seen.direct);
+  if (theirs === null) return 'unknown';
   const onLan = macAddrs.some(({ address, netmask }) => {
     const ours = ipInt(address);
     const mask = maskInt(netmask);
@@ -61,6 +80,13 @@ export function phoneLink(peer: Peer | undefined, macAddrs: MacAddr[]): PhoneLin
     return sameSubnet(ours, theirs, mask);
   });
   return onLan ? 'wifi' : 'other';
+}
+
+// The last "via" in `tailscale ping`'s output: "pong from host (ip) via 192.0.2.7:41641 in 5ms" or "via DERP(xyz)".
+export function parsePing(output: string): Ping | undefined {
+  const last = [...output.matchAll(/\bvia (DERP\([^)]*\)|\[[0-9a-f:.]+\]:\d+|[\d.]+:\d+)/gi)].at(-1)?.[1];
+  if (!last) return undefined;
+  return /^DERP/i.test(last) ? 'relay' : { direct: last };
 }
 
 // The Mac's IPv4 addresses with their masks (node:os), for phoneLink.
@@ -81,23 +107,35 @@ export function phonePeer(peers: Peer[], host: string | undefined): Peer | undef
   return ios.length === 1 ? ios[0] : undefined;
 }
 
-// What to read the facts from: `tailscale status --json`'s text, the Mac's interfaces, LAB_PHONE_HOST.
+// What to read the facts from: `tailscale status --json`'s text, `tailscale ping`'s text for a peer (its
+// Tailscale IP), the Mac's interfaces, LAB_PHONE_HOST.
 export interface PhoneProbe {
-  tailscale: () => string;
+  tailscale: () => Promise<string>;
+  ping: (target: string) => Promise<string>;
   interfaces: () => MacAddr[];
   host: string | undefined;
 }
 
 export const realProbe = (): PhoneProbe => ({
-  tailscale: () => execFileSync('tailscale', ['status', '--json'], { encoding: 'utf8', timeout: 3000 }),
+  tailscale: async () => (await run('tailscale', ['status', '--json'], { encoding: 'utf8', timeout: 3000 })).stdout,
+  // --until-direct (the default) keeps pinging until a direct path is made, at most 3 pings. It exits non-zero when
+  // none answered; the output it printed still counts.
+  ping: async (target) =>
+    run('tailscale', ['ping', '-c', '3', target], { encoding: 'utf8', timeout: 10_000 }).then(
+      (r) => r.stdout,
+      (e: { stdout?: string }) => e.stdout ?? '',
+    ),
   interfaces: () => macAddrs(),
   host: process.env['LAB_PHONE_HOST'],
 });
 
-export function measurePhone(p: PhoneProbe): PhoneLink {
+export async function measurePhone(p: PhoneProbe): Promise<PhoneLink> {
   try {
-    const status = JSON.parse(p.tailscale()) as { Peer?: Record<string, Peer> | null };
-    return phoneLink(phonePeer(Object.values(status.Peer ?? {}), p.host), p.interfaces());
+    const status = JSON.parse(await p.tailscale()) as { Peer?: Record<string, Peer> | null };
+    const peer = phonePeer(Object.values(status.Peer ?? {}), p.host);
+    const target = peer?.TailscaleIPs?.[0];
+    const ping = peer?.Online && target ? parsePing(await p.ping(target)) : undefined;
+    return phoneLink(peer, p.interfaces(), ping);
   } catch {
     return 'unknown';
   }

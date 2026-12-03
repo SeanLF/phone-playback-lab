@@ -27,10 +27,26 @@ describe('link check', () => {
     }
   });
 
-  it('refuses a relay-only phone the same way', async () => {
+  it('refuses --sim and --link wifi for a phone still on a relay after the ping, but allows cellular', async () => {
     const l = await start({ probe: probeWith('') });
     await l.phone();
-    expect(await why(l, { sim: true })).toMatchObject([{ check: 'path' }]);
+    const relay = "The phone is only reachable through a relay, so the Mac can't tell its network: check its Wi-Fi.";
+    for (const extra of [{ sim: true }, {}]) expect(await why(l, extra)).toEqual([{ check: 'path', why: relay }]);
+    expect((await cellular(l))[0]).toBeNull();
+  });
+
+  it('judges by the ping, not by an empty status line', async () => {
+    const ping = 'pong from test-phone (100.64.0.2) via 192.0.2.77:41641 in 5ms';
+    const l = await start({ probe: probeWith('', { ping }) });
+    await l.phone();
+    expect((await round(l, ['sws/index.html?fake=200'], { sim: true }))[0]).toBeNull();
+  });
+
+  it('refuses an IPv6 path with a plain reason', async () => {
+    const ping = 'pong from test-phone (100.64.0.2) via [2001:db8::7]:41641 in 5ms';
+    const l = await start({ probe: probeWith('', { ping }) });
+    await l.phone();
+    expect(await why(l, { sim: true })).toMatchObject([{ check: 'path', why: expect.stringContaining('IPv4') }]);
   });
 
   it("refuses --link cellular when the phone is on the Mac's Wi-Fi", async () => {

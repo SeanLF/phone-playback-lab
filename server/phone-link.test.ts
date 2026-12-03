@@ -1,7 +1,7 @@
 // The rules that decide which network the phone is on (server/phone-link.ts), as pure functions.
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { type MacAddr, measurePhone, type Peer, phoneLink, phonePeer } from './phone-link.ts';
+import { type MacAddr, measurePhone, type Peer, parsePing, phoneLink, phonePeer } from './phone-link.ts';
 
 const ip = (n: number) => [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.');
 const maskOf = (prefix: number) => ip(prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0);
@@ -42,10 +42,38 @@ describe('phoneLink', () => {
     );
   });
 
-  it('is other when the phone is only reached through a relay', () => {
+  it('is relay when the ping stays on a relay, whatever the status line says', () => {
+    fc.assert(
+      fc.property(fc.array(iface, { maxLength: 4 }), fc.constantFrom('', '192.0.2.77:41641'), (ifaces, CurAddr) => {
+        expect(phoneLink({ Online: true, CurAddr }, ifaces, 'relay')).toBe('relay');
+      }),
+    );
+  });
+
+  it('is unknown, not other, for an empty CurAddr with no ping answer', () => {
     fc.assert(
       fc.property(fc.array(iface, { maxLength: 4 }), (ifaces) => {
-        expect(phoneLink({ Online: true, CurAddr: '', Relay: 'test' }, ifaces)).toBe('other');
+        expect(phoneLink({ Online: true, CurAddr: '' }, ifaces)).toBe('unknown');
+      }),
+    );
+  });
+
+  it('reads the ping before CurAddr', () => {
+    fc.assert(
+      fc.property(iface, addr, (i, host) => {
+        const peer = { Online: true, CurAddr: '203.0.113.9:1' };
+        expect(phoneLink(peer, [i], { direct: `${inside(i, host)}:41641` })).toBe('wifi');
+      }),
+    );
+  });
+
+  it('is unknown for IPv6, and reads an IPv4-mapped address as its IPv4', () => {
+    fc.assert(
+      fc.property(iface, addr, (i, host) => {
+        const v4 = inside(i, host);
+        expect(phoneLink(online(`[::ffff:${v4}]:41641`), [i])).toBe('wifi');
+        expect(phoneLink(online('[2001:db8::7]:41641'), [i])).toBe('unknown');
+        expect(phoneLink(online('garbage'), [i])).toBe('unknown');
       }),
     );
   });
@@ -62,6 +90,23 @@ describe('phoneLink', () => {
     );
     expect(phoneLink(online('127.0.0.2:1'), [{ address: '127.0.0.1', netmask: '255.0.0.0' }])).toBe('other');
     expect(phoneLink(online('198.51.100.5:1'), [{ address: '192.0.2.10', netmask: '0.0.0.0' }])).toBe('other');
+  });
+});
+
+describe('parsePing', () => {
+  it('takes the last pong: direct once the path is made, relay while it is not', () => {
+    const relayed = 'pong from p (100.64.0.2) via DERP(test) in 40ms\n';
+    expect(parsePing(`${relayed}pong from p (100.64.0.2) via 192.0.2.77:41641 in 5ms\n`)).toEqual({
+      direct: '192.0.2.77:41641',
+    });
+    expect(parsePing(relayed + relayed)).toBe('relay');
+    expect(parsePing('pong from p (100.64.0.2) via [2001:db8::7]:41641 in 5ms')).toEqual({
+      direct: '[2001:db8::7]:41641',
+    });
+  });
+  it('is undefined without a via line', () => {
+    expect(parsePing('ping "x" timed out')).toBeUndefined();
+    expect(parsePing('')).toBeUndefined();
   });
 });
 
@@ -83,17 +128,13 @@ describe('phonePeer', () => {
 });
 
 describe('measurePhone', () => {
-  it('is unknown when tailscale fails or answers nonsense', () => {
-    const probe = { interfaces: () => [], host: undefined };
-    expect(
-      measurePhone({
-        ...probe,
-        tailscale: () => {
-          throw new Error('not running');
-        },
-      }),
-    ).toBe('unknown');
-    expect(measurePhone({ ...probe, tailscale: () => 'not json' })).toBe('unknown');
-    expect(measurePhone({ ...probe, tailscale: () => '{"Peer":null}' })).toBe('unknown');
+  it('is unknown when tailscale fails or answers nonsense', async () => {
+    const probe = { interfaces: () => [], host: undefined, ping: async () => '' };
+    const failing = async () => {
+      throw new Error('not running');
+    };
+    expect(await measurePhone({ ...probe, tailscale: failing })).toBe('unknown');
+    expect(await measurePhone({ ...probe, tailscale: async () => 'not json' })).toBe('unknown');
+    expect(await measurePhone({ ...probe, tailscale: async () => '{"Peer":null}' })).toBe('unknown');
   });
 });

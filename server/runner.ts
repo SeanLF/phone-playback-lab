@@ -221,7 +221,7 @@ export function runner(d: RunnerDeps) {
     // Starts a round unless a check refuses it (a stale app is pushed first, but not during a round: no swap then).
     async start(spec: Spec): Promise<{ ok: true; id: string; tests: string[] } | { ok: false; refusals: Refusal[] }> {
       if (!active) await updateApps(d, targets(spec));
-      const measured = measurePath(d, spec);
+      const measured = await measurePath(d, spec);
       const refusals = roundPreflight(d, targets(spec), active?.spec.name ?? null, true, !!spec.desktop, measured);
       if (refusals.length) return { ok: false, refusals };
       const queue = spec.pages.map(({ page, label }, i) => ({ test: newTest(i + 1), page, label }));

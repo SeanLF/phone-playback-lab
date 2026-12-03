@@ -20,13 +20,22 @@ import { type LabOptions, lab } from './lab.ts';
 import type { PhoneProbe } from './phone-link.ts';
 
 // A probe where the Mac is on 192.0.2.0/24 (RFC 5737) and its one iOS peer is at `curAddr` ('' : relay only).
-export const probeWith = (curAddr: string, o: { online?: boolean; host?: string } = {}): PhoneProbe => ({
-  tailscale: () =>
+// `ping` is what `tailscale ping` prints (default: a pong over curAddr, or via DERP when it is '').
+export const probeWith = (curAddr: string, o: { online?: boolean; host?: string; ping?: string } = {}): PhoneProbe => ({
+  tailscale: async () =>
     JSON.stringify({
       Peer: {
-        'nodekey:1': { HostName: 'test-phone', OS: 'iOS', Online: o.online ?? true, CurAddr: curAddr, Relay: 'test' },
+        'nodekey:1': {
+          HostName: 'test-phone',
+          OS: 'iOS',
+          Online: o.online ?? true,
+          TailscaleIPs: ['100.64.0.2'],
+          CurAddr: curAddr,
+          Relay: 'test',
+        },
       },
     }),
+  ping: async () => o.ping ?? `pong from test-phone (100.64.0.2) via ${curAddr || 'DERP(test)'} in 5ms`,
   interfaces: () => [{ address: '192.0.2.10', netmask: '255.255.255.0' }],
   host: o.host,
 });

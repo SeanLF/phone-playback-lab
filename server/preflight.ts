@@ -91,8 +91,10 @@ const CHECKS: Record<Check, (f: Facts, p: PhoneState | undefined) => string | nu
   path: (f) => {
     if (f.path === null) return null;
     if (f.path === 'unknown')
-      return "Can't tell which network the phone is on: Tailscale doesn't show it online (several iOS devices: set LAB_PHONE_HOST).";
-    if (f.path === 'other' && f.declared !== 'cellular')
+      return "Can't tell which network the phone is on: Tailscale shows it offline, not at all, or with no IPv4 address (several iOS devices: set LAB_PHONE_HOST).";
+    if (f.path === 'relay' && f.declared !== 'cellular')
+      return "The phone is only reachable through a relay, so the Mac can't tell its network: check its Wi-Fi.";
+    if (f.path !== 'wifi' && f.declared !== 'cellular')
       return "The phone isn't on the Mac's Wi-Fi: it reaches the Mac over another network.";
     if (f.path === 'wifi' && f.declared === 'cellular')
       return "The phone is on the Mac's Wi-Fi; turn Wi-Fi off for a cellular round.";
@@ -110,12 +112,12 @@ function preflight(f: Facts): Refusal[] {
 }
 
 // The phone's measured network next to the link the round declares; none for a desktop round.
-export const measurePath = (d: RunnerDeps, spec: { link: LinkKind; desktop?: string[] }) =>
-  spec.desktop ? undefined : { declared: spec.link, path: d.phonePath() };
+export const measurePath = async (d: RunnerDeps, spec: { link: LinkKind; desktop?: string[] }) =>
+  spec.desktop ? undefined : { declared: spec.link, path: await d.phonePath() };
 
 // The spec as the round records it: with the measured network (a refused 'unknown' never gets here).
-export const withPath = (spec: Spec, m: ReturnType<typeof measurePath>): Spec =>
-  m && m.path !== 'unknown' ? { ...spec, path: m.path } : spec;
+export const withPath = (spec: Spec, m: Awaited<ReturnType<typeof measurePath>>): Spec =>
+  m && m.path !== 'unknown' ? { ...spec, path: m.path === 'wifi' ? 'wifi' : 'other' } : spec;
 
 export function roundPreflight(
   d: RunnerDeps,
