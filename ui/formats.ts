@@ -1,7 +1,7 @@
 // The format matrix (#15): which files a round plays to learn what the iPhone does with each codec, and how a
 // test's evidence becomes one word. Pure: no DOM. tools/media-formats.ts encodes the files, tools/formats-round.ts
 // starts the round and docs/formats.md holds the table.
-import type { TestState } from './round.ts';
+import type { RoundState, TestState } from './round.ts';
 import { stops } from './round.ts';
 
 export const VIDEO_CODECS = ['h264', 'hevc', 'av1', 'vp9'] as const;
@@ -94,7 +94,7 @@ export const fileOfPage = (page: string): string | null =>
   new URL(page, 'http://lab/').searchParams.get('src')?.replace(/^media\//, '') ?? null;
 
 /** The tests of a round that played matrix files, in run order, each with its file. */
-export function matrixTests(tests: TestState[]): { test: TestState; file: string }[] {
+function matrixTests(tests: TestState[]): { test: TestState; file: string }[] {
   return tests.flatMap((test) => {
     const file = fileOfPage(test.page);
     return file === null ? [] : [{ test, file }];
@@ -227,18 +227,28 @@ export function soundVerdict(p: Player, testFailed: boolean): SoundVerdict {
 }
 
 /**
- * One verdict per test, players matched to tests by order (one player per test). If the counts differ, nothing is
- * matched: every verdict is null and the note says why.
+ * One verdict per matrix test, players matched to tests by order (one player per test). Nothing is matched when the
+ * order can shift without the counts showing it: an interrupted test (its retry moves to the end, its player stays
+ * mid-log) or a `Not run:` test (no player at all) can cancel out. Likewise nothing is matched when the counts differ.
+ * Either way every verdict is null and the note says why.
  */
 export function soundByTest(
   players: Player[],
-  failed: boolean[],
+  round: RoundState,
 ): { sounds: (SoundVerdict | null)[]; note: string | null } {
-  if (players.length !== failed.length) {
-    return {
-      sounds: failed.map(() => null),
-      note: `The media log has ${players.length} players and the round has ${failed.length} tests, so no sound column.`,
-    };
-  }
-  return { sounds: players.map((p, i) => soundVerdict(p, failed[i] === true)), note: null };
+  const tests = matrixTests(round.tests).map((m) => m.test);
+  const unmatched = (note: string) => ({ sounds: tests.map(() => null), note });
+  const notRun = round.tests.some((t) => t.status === 'failed' && (t.reason ?? '').startsWith('Not run:'));
+  if (round.interrupted.length > 0 || notRun)
+    return unmatched(
+      "The round has an interrupted or not-run test, so the media log's players cannot be matched to tests: no sound column.",
+    );
+  if (players.length !== tests.length)
+    return unmatched(
+      `The media log has ${players.length} players and the round has ${tests.length} tests, so no sound column.`,
+    );
+  return {
+    sounds: players.map((p, i) => soundVerdict(p, tests[i]?.status === 'failed')),
+    note: null,
+  };
 }

@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { readStored } from '../ui/events.ts';
-import { markdownRows, matrixTests, playersFromLog, readMediaLog, rows, soundByTest } from '../ui/formats.ts';
+import { markdownRows, playersFromLog, readMediaLog, rows, soundByTest } from '../ui/formats.ts';
 import { type RoundState, reduce } from '../ui/round.ts';
 
 const USAGE = 'usage: node tools/formats-report.ts runs/NAME.jsonl [--media-log FILE]';
@@ -27,13 +27,7 @@ let round: RoundState | null = null;
 for (const e of events) round = reduce(round, e);
 if (!round) throw new Error(`${file}: no plan event, so no round`);
 
-const tests = matrixTests(round.tests);
-const sound = mediaFile
-  ? soundByTest(
-      playersFromLog(readMediaLog(text(mediaFile))),
-      tests.map((m) => m.test.status === 'failed'),
-    )
-  : null;
+const sound = mediaFile ? soundByTest(playersFromLog(readMediaLog(text(mediaFile))), round) : null;
 const rs = rows(round.tests, sound?.sounds);
 console.log(`Round ${round.round}\n`);
 if (sound?.note) console.log(`${sound.note}\n`);

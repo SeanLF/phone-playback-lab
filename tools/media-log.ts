@@ -19,7 +19,9 @@ interface Target {
 const list = await fetch(`http://127.0.0.1:${port}/json/list`).catch(() => {
   throw new Error(`no CDP bridge on port ${port}: start the pymobiledevice3 webinspector cdp command first`);
 });
-const remote = ((await list.json()) as Target[]).filter((t) => new URL(t.url).pathname === '/sws/remote.html');
+const remote = ((await list.json()) as Target[]).filter(
+  (t) => URL.canParse(t.url) && new URL(t.url).pathname === '/sws/remote.html',
+);
 const target = remote[0];
 if (!target?.webSocketDebuggerUrl) throw new Error('no page at /sws/remote.html: open the remote on the phone first');
 if (remote.length > 1) console.error(`${remote.length} remote pages open; attaching to the first`);
@@ -49,6 +51,7 @@ ws.onclose = () => {
 };
 
 const stop = () => {
+  ws.onmessage = null;
   ws.close();
   sink.end(() => process.exit(0));
 };

@@ -34,8 +34,7 @@ none), so no verdict uses one. Sound comes from two sources, the first when the 
 - The audio track count from the test page (`audioTracks.length`, read once after 2.5 s of play, `ui/decode-sample.ts`).
   It needs no USB: zero tracks is no sound.
 
-The two agree on every row of formats2. Safari drops audio it cannot decode: DTS and TrueHD in MP4 create no audio track,
-and the picture plays silently.
+A round whose log and test order cannot be matched (an interrupted or not-run test) gets no sound column at all.
 
 | Word | When |
 |---|---|
@@ -55,18 +54,8 @@ and the picture plays silently.
 ## Results
 
 Round formats2 (`runs/formats2.jsonl`; media log `tools/fixtures/formats2-media-log.jsonl.gz`, captured from the phone
-with its host name replaced). The table is `tools/formats-report.ts`'s output.
-
-Through the worker (Matroska):
-
-- H.264, HEVC, AV1 and VP9 video play; AAC, AC-3, E-AC-3, Opus and FLAC sound tracks are created.
-- Vorbis, DTS and TrueHD: decode error, and the whole file fails (no picture either).
-
-Direct (MP4):
-
-- H.264, HEVC and AV1 play; VP9 is not supported.
-- AAC, AC-3, E-AC-3, Opus and FLAC sound tracks are created.
-- DTS and TrueHD: no audio track, and the picture plays silently.
+with its host name replaced). The table is `tools/formats-report.ts`'s output. Through the worker, Vorbis, DTS and TrueHD fail
+the whole file; direct MP4 plays DTS and TrueHD silently.
 
 | File | Verdict | Sound evidence | First picture (ms) | Audio tracks | Muted |
 |---|---|---|---|---|---|

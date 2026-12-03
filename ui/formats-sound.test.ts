@@ -3,6 +3,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { type LogEntry, type Player, playersFromLog, readMediaLog, soundByTest, soundVerdict } from './formats.ts';
+import type { RoundState, TestState } from './round.ts';
 
 const created = (el: string): LogEntry => ({ text: `HTMLMediaElement::HTMLMediaElement(${el})` });
 const track = (el: string, codec: string): LogEntry => ({
@@ -84,19 +85,37 @@ describe('soundVerdict', () => {
   });
 });
 
+const MATRIX_PAGE = 'sws/index.html?seg=2&src=media/fmt-h264-aac.mkv&seeks=20,40';
+const testOf = (status: TestState['status'], reason: string | null): TestState => ({
+  test: `T-${status}`,
+  page: MATRIX_PAGE,
+  label: 'label',
+  status,
+  startedAt: null,
+  endedAt: null,
+  startup: null,
+  decode: null,
+  jumps: [],
+  stepAt: {},
+  reason,
+});
+const roundOf = (tests: TestState[], interrupted: TestState[] = []): RoundState => ({
+  round: 'R',
+  label: 'label',
+  tests,
+  interrupted,
+});
+const noTrack = (i: number): Player => ({ element: `ID${i}`, lines: [], audioCodecs: [], errors: [] });
+
 describe('soundByTest', () => {
-  it('matches players to tests by order, when the counts are equal', () => {
+  it('matches players to tests by order, when the counts are equal and nothing was interrupted or not run', () => {
     fc.assert(
       fc.property(fc.array(fc.boolean(), { minLength: 1, maxLength: 12 }), (failed) => {
+        const tests = failed.map((f) => testOf(f ? 'failed' : 'done', f ? 'page threw' : null));
         const players = failed.map(
-          (_, i): Player => ({
-            element: `ID${i}`,
-            lines: [],
-            audioCodecs: i % 2 === 0 ? ['aac'] : [],
-            errors: [],
-          }),
+          (_, i): Player => ({ element: `ID${i}`, lines: [], audioCodecs: i % 2 === 0 ? ['aac'] : [], errors: [] }),
         );
-        const { sounds, note } = soundByTest(players, failed);
+        const { sounds, note } = soundByTest(players, roundOf(tests));
         expect(note).toBeNull();
         expect(sounds).toEqual(players.map((p, i) => soundVerdict(p, failed[i] === true)));
       }),
@@ -104,9 +123,50 @@ describe('soundByTest', () => {
   });
 
   it('maps nothing and says why, when the counts differ', () => {
-    const { sounds, note } = soundByTest([{ element: 'X', lines: [], audioCodecs: [], errors: [] }], [false, true]);
+    const { sounds, note } = soundByTest([noTrack(0)], roundOf([testOf('done', null), testOf('failed', 'x')]));
     expect(sounds).toEqual([null, null]);
     expect(note).toContain('1 players and the round has 2 tests');
+  });
+
+  it('pairs nothing when a test was interrupted or not run, even with equal counts', () => {
+    // An interrupted test's player stays in the log while its retry joins the end; a not-run test has no player.
+    // Either shifts the order while the counts still agree, so the verdicts would be paired with the wrong tests.
+    const retry = testOf('waiting', null);
+    const fixtures = [
+      roundOf([testOf('done', null), retry], [testOf('interrupted', 'screen off')]),
+      roundOf([testOf('failed', 'Not run: runner never started it'), testOf('done', null)]),
+    ];
+    for (const round of fixtures) {
+      const players = round.tests.map((_, i) => noTrack(i));
+      const { sounds, note } = soundByTest(players, round);
+      expect(sounds.every((s) => s === null)).toBe(true);
+      expect(note).toContain('interrupted or not-run');
+    }
+  });
+
+  it('for any round with an interrupted or not-run test, pairs no sound verdict', () => {
+    const status = fc.constantFrom<TestState['status']>('waiting', 'running', 'done', 'failed');
+    const reason = fc.option(
+      fc.constantFrom('video 3 Media failed to decode', 'No result within 90 s', 'page threw', 'Not run: no slot'),
+      { nil: null },
+    );
+    const test = fc.tuple(status, reason).map(([s, r]) => testOf(s, r));
+    const interruptedTest = fc.constant(testOf('interrupted', 'screen off'));
+    fc.assert(
+      fc.property(
+        fc.array(test, { maxLength: 10 }),
+        fc.array(interruptedTest, { maxLength: 2 }),
+        fc.integer({ min: 0, max: 10 }),
+        (tests, interrupted, nPlayers) => {
+          const round = roundOf(tests, interrupted);
+          const notRun = tests.some((t) => t.status === 'failed' && (t.reason ?? '').startsWith('Not run:'));
+          fc.pre(interrupted.length > 0 || notRun);
+          const players = Array.from({ length: nPlayers }, (_, i) => noTrack(i));
+          const { sounds } = soundByTest(players, round);
+          expect(sounds.every((s) => s === null)).toBe(true);
+        },
+      ),
+    );
   });
 });
 
