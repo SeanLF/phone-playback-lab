@@ -2,8 +2,8 @@
 //   ?seg=N  target segment length (s)   ?ahead=N  build N segments ahead   ?bw=F  declare F × average bitrate
 //   ?exact=1  fetch only the clusters a segment lives in   ?stream=1  stream segment bodies, a fragment per keyframe
 //   ?tail=exact  read the file's index from where it starts, not the last 4 MiB
-//   ?index=early  fetch the file's end (its index) alongside the header   ?pre0=1  fetch segment 0's bytes as soon
-//   as the header is in, while the index loads
+//   ?index=early  fetch the file's end (its index) alongside the header   ?pre0=1  prefetch after the header as soon
+//   as it is in, while the index loads
 // run() puts the test into a container and runs it: sws/index.html calls it for its own <main>
 // (ui/sws-page.ts), and the phone's remote calls it for a test asked for with frame=0, in its own document
 // instead of an iframe (#34), from this module built alone as sws/test.js.
@@ -48,7 +48,7 @@ function playlist(q: URLSearchParams): string {
 export function run(main: HTMLElement, q: URLSearchParams, frameless = false): TestRun {
   const variant = swsArm(q, frameless);
   const title = `Prototype: ${armLabel(variant)}`;
-  const arm = q.get('arm') ?? variant;
+  const arm = variant;
 
   const player = document.createElement('div');
   player.className = 'player';

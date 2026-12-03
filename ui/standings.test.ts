@@ -60,10 +60,17 @@ describe('variant names', () => {
     expect(armLabel('sws2xts')).toBe('Safari, exact ranges, small index read, streamed segments');
     expect(pageArm('sws/index.html?seg=2&exact=1&tail=exact&index=early&pre0=1')).toBe('sws2xtep');
     expect(armLabel('sws2xte')).toBe('Safari, exact ranges, small index read, index early');
-    expect(armLabel('sws2xtp')).toBe('Safari, exact ranges, small index read, segment 0 early');
+    expect(armLabel('sws2xtp')).toBe('Safari, exact ranges, small index read, prefetch after header');
     expect(pageLabel('sws/index.html?exact=1&tail=exact&pre0=1&r=t1')).toBe(
-      'Safari, exact ranges, small index read, segment 0 early',
+      'Safari, exact ranges, small index read, prefetch after header',
     );
+  });
+  it('keeps startup flags in custom arm ids, matching what the test page reports', () => {
+    expect(pageArm('psvm/?arm=current')).toBe('current');
+    expect(pageArm('sws/?arm=custom')).toBe('custom');
+    expect(pageArm('sws/?arm=custom&index=early')).toBe('custom-index-early');
+    expect(pageArm('sws/?arm=custom&pre0=1')).toBe('custom-pre0');
+    expect(pageArm('sws/?arm=custom&index=early&pre0=1')).toBe('custom-index-early-pre0');
   });
   it('keeps query keys no variant covers, and unknown arms as they are', () => {
     expect(pageLabel('sws/index.html?seg=2&probe=1')).toBe('Safari, probe=1');

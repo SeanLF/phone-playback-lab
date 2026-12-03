@@ -10,8 +10,8 @@ const PLAYERS_BY_ARM: Record<string, string> = {
 const DEFAULT_SEG = '2';
 
 // An arm id as the pages report it (sws2xa3bw1.5, current): x = exact byte ranges, t = small index read
-// (tail=exact), s = streamed segments, e = index fetched with the header (index=early), p = segment 0's bytes
-// fetched once the header is in (pre0=1), aN = N built ahead, bwF = declared bitrate × F, -frameless = run in
+// (tail=exact), s = streamed segments, e = index fetched with the header (index=early), p = bytes after the header
+// prefetched once the header is in (pre0=1), aN = N built ahead, bwF = declared bitrate × F, -frameless = run in
 // the remote's own document, not an iframe (frame=0, #34), as swsArm names it.
 const SWS = /^sws(\d+)(x?)(t?)(s?)(e?)(p?)(?:a(\d+))?(?:bw([\d.]+))?(-frameless)?$/;
 export function armLabel(arm: string): string {
@@ -26,7 +26,7 @@ export function armLabel(arm: string): string {
   if (tail) diffs.push('small index read');
   if (stream) diffs.push('streamed segments');
   if (early) diffs.push('index early');
-  if (pre0) diffs.push('segment 0 early');
+  if (pre0) diffs.push('prefetch after header');
   if (ahead) diffs.push(ahead === '2' ? 'builds ahead' : `builds ${ahead} ahead`);
   if (bw) diffs.push(`bitrate ×${bw}`);
   if (frameless) diffs.push('no iframe');
@@ -58,12 +58,15 @@ export function swsArm(q: URLSearchParams, frameless = q.get('frame') === '0'): 
   const tail = q.get('tail') === 'exact' ? 't' : '';
   const early = q.get('index') === 'early' ? 'e' : '';
   const bw = q.get('bw');
+  const custom = q.get('arm');
+  if (custom)
+    return `${custom}${early ? '-index-early' : ''}${q.get('pre0') === '1' ? '-pre0' : ''}${frameless ? '-frameless' : ''}`;
   return `sws${q.get('seg') ?? 2}${flag('exact', 'x')}${tail}${flag('stream', 's')}${early}${flag('pre0', 'p')}${ahead > 0 ? `a${ahead}` : ''}${bw ? `bw${bw}` : ''}${frameless ? '-frameless' : ''}`;
 }
 
 const PAGES: Record<string, (q: URLSearchParams) => string> = {
   sws: (q) => swsArm(q),
-  psvm: () => 'psv',
+  psvm: (q) => q.get('arm') ?? 'psv',
 };
 
 // The arm a test page (sws/index.html?seg=2) will report, as far as its URL tells; its startup event
@@ -71,7 +74,7 @@ const PAGES: Record<string, (q: URLSearchParams) => string> = {
 export const pageArm = (page: string): string => {
   const url = new URL(page, 'http://lab/');
   const player = url.pathname.split('/')[1] ?? '';
-  return url.searchParams.get('arm') ?? PAGES[player]?.(url.searchParams) ?? (player || page);
+  return PAGES[player]?.(url.searchParams) ?? url.searchParams.get('arm') ?? (player || page);
 };
 
 const extras = (page: string): string[] =>

@@ -37,7 +37,7 @@ interface Early {
   tail: number;
   /** Bytes after the header to fetch once it has arrived; 0 for none. */
   ahead: number;
-  /** Cancels the `ahead` fetch (the session's jump window). */
+  /** Cancels all startup and on-demand fetches when this play ends. */
   signal: AbortSignal;
   /** Names the requests started from now on (tap.ts). */
   tag: (t: string) => void;
@@ -45,15 +45,18 @@ interface Early {
 
 type Read = { bytes: Uint8Array; view: DataView; offset: number };
 
-class EarlySource extends RangeSource {
+export class EarlySource extends RangeSource {
   private readonly early: Early;
   private readonly fileUrl: string;
   private sized: Promise<number> | null = null;
   private fileSize = 0;
-  private tailBytes: Promise<{ start: number; bytes: Uint8Array } | null> | null = null;
+  private readonly suffixController = new AbortController();
+  private tailBytes: Promise<{ start: number; total: number; bytes: Uint8Array } | null> | null = null;
 
   constructor(url: string, early: Early, tailMin?: number) {
-    super(url, undefined, tailMin);
+    // RangeSource forwards its first argument to fetch unchanged. Its declaration only accepts string,
+    // but fetch accepts Request too; carrying the lifetime here also cancels its header/on-demand reads.
+    super(new Request(url, { signal: early.signal }) as unknown as string, undefined, tailMin);
     this.fileUrl = url;
     this.early = early;
   }
@@ -74,9 +77,27 @@ class EarlySource extends RangeSource {
   }
 
   override async _read(start: number, end: number): Promise<Read> {
+    this.early.signal.throwIfAborted();
+    if (Math.min(end, this.fileSize) <= Math.min(HEADER_BYTES, this.fileSize)) return super._read(start, end);
     if (this.tailBytes && this.fileSize > 0 && start >= this.fileSize - this.early.tail) {
-      const tail = await this.tailBytes;
-      if (tail && tail.start <= start && Math.min(end, this.fileSize) <= tail.start + tail.bytes.length) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const tail = await Promise.race([
+        this.tailBytes,
+        new Promise<null>((resolve) => {
+          timer = setTimeout(() => {
+            this.tailBytes = null;
+            this.suffixController.abort();
+            resolve(null);
+          }, 500);
+        }),
+      ]).finally(() => clearTimeout(timer));
+      this.early.signal.throwIfAborted();
+      if (
+        tail &&
+        tail.total === this.fileSize &&
+        tail.start <= start &&
+        Math.min(end, this.fileSize) <= tail.start + tail.bytes.length
+      ) {
         const { bytes } = tail;
         return { bytes, view: new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), offset: tail.start };
       }
@@ -85,13 +106,25 @@ class EarlySource extends RangeSource {
   }
 
   // The last `n` bytes, with where they start; null if the server answers otherwise (reads then go to RangeSource).
-  private async fetchTail(n: number): Promise<{ start: number; bytes: Uint8Array } | null> {
+  private async fetchTail(n: number): Promise<{ start: number; total: number; bytes: Uint8Array } | null> {
     try {
-      const res = await fetch(this.fileUrl, { headers: { Range: `bytes=-${n}` } });
-      const m = /^bytes (\d+)-(\d+)\/\d+$/.exec(res.headers.get('Content-Range') ?? '');
+      const res = await fetch(this.fileUrl, {
+        headers: { Range: `bytes=-${n}` },
+        signal: AbortSignal.any([this.early.signal, this.suffixController.signal]),
+      });
+      const m = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(res.headers.get('Content-Range') ?? '');
       if (res.status !== 206 || !m) return null;
+      const [start, end, total] = m.slice(1).map(Number) as [number, number, number];
+      if (
+        ![start, end, total].every(Number.isSafeInteger) ||
+        start < 0 ||
+        end < start ||
+        end !== total - 1 ||
+        start !== Math.max(0, total - n)
+      )
+        return null;
       const bytes = new Uint8Array(await res.arrayBuffer());
-      return bytes.length === Number(m[2]) - Number(m[1]) + 1 ? { start: Number(m[1]), bytes } : null;
+      return bytes.length === end - start + 1 ? { start, total, bytes } : null;
     } catch {
       return null;
     }

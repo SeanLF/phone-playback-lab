@@ -13,7 +13,14 @@ interface FetchEventLike {
 
 const PIECE = 256 << 10;
 const listeners: Listener[] = [];
-let served: { path: string; ranges: string[]; requests: Fetched[]; latencyMs: number; t0: number } | null = null;
+let served: {
+  path: string;
+  ranges: string[];
+  requests: Fetched[];
+  latencyMs: number;
+  t0: number;
+  gate?: (request: Fetched, signal: AbortSignal | null | undefined) => Promise<void>;
+} | null = null;
 const log: string[] = [];
 
 // The Service Worker's view of the Mac: `/log` takes its log lines, anything else is the served file.
@@ -24,7 +31,9 @@ async function network(input: RequestInfo | URL, init?: RequestInit): Promise<Re
     return new Response(null, { status: 204 });
   }
   if (!served) throw new Error(`no file served for ${url}`);
-  const range = new Headers(init?.headers).get('range') ?? '';
+  const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+  const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
+  const range = headers.get('range') ?? '';
   const now = () => performance.now() - (served?.t0 ?? 0);
   served.ranges.push(range);
   const m = /^bytes=(\d+)-(\d*)$/.exec(range);
@@ -32,6 +41,8 @@ async function network(input: RequestInfo | URL, init?: RequestInit): Promise<Re
   if (!m && !suffix) return new Response('range required', { status: 416 });
   const fetched: Fetched = { range, start: now(), firstByte: Number.NaN, end: Number.NaN, bytes: 0 };
   served.requests.push(fetched);
+  await served.gate?.(fetched, signal);
+  signal?.throwIfAborted();
   if (served.latencyMs > 0) await new Promise((r) => setTimeout(r, served?.latencyMs));
   fetched.firstByte = now();
   const fh = await open(served.path, 'r');
@@ -48,9 +59,9 @@ async function network(input: RequestInfo | URL, init?: RequestInit): Promise<Re
   // In pieces, as a network delivers them: RangeSource serves reads from a response still arriving.
   const body = new ReadableStream<Uint8Array>({
     async pull(c) {
-      if (init?.signal?.aborted || at > to) {
+      if (signal?.aborted || at > to) {
         await close();
-        return init?.signal?.aborted ? c.error(new DOMException('aborted', 'AbortError')) : c.close();
+        return signal?.aborted ? c.error(new DOMException('aborted', 'AbortError')) : c.close();
       }
       const piece = new Uint8Array(Math.min(PIECE, to - at + 1));
       await fh.read(piece, 0, piece.length, at);
@@ -80,6 +91,7 @@ function load(): Promise<unknown> {
       },
       skipWaiting: () => Promise.resolve(),
       clients: { claim: () => Promise.resolve() },
+      location: new URL('http://lab/sws/sw.js'),
     });
     // By URL, so the Node type check doesn't take in the Service Worker's sources (spikes/tsconfig.json checks them).
     return import(SW);
@@ -107,11 +119,18 @@ async function ask(url: string): Promise<Response> {
 
 const bytes = async (url: string) => new Uint8Array(await (await ask(url)).arrayBuffer());
 
+/** A single file behind the real worker, with optional gates before each network response. */
+export function startFile(path: string, gate?: NonNullable<typeof served>['gate']) {
+  served = { path, ranges: [], requests: [], latencyMs: 0, t0: performance.now(), ...(gate ? { gate } : {}) };
+  log.length = 0;
+  return { ask, requests: served.requests, log };
+}
+
 /**
  * One request the Service Worker sent for the file: its Range header, when it was sent, answered and ended (ms after
  * the playlist was asked for), and the bytes it delivered.
  */
-export interface Fetched {
+interface Fetched {
   range: string;
   start: number;
   firstByte: number;
@@ -162,17 +181,20 @@ export async function play(
     await timed('index.m3u8', bytes(`${base}/index.m3u8?${sep}fresh=${Date.now()}`)),
   );
   const count = playlist.split('\n').filter((l) => l.startsWith('seg-')).length;
+  const playId = /\?play=([^"\s]+)/.exec(playlist)?.[1];
+  if (!playId) throw new Error('playlist children have no play id');
+  const child = (name: string) => `${base}/${name}?play=${playId}`;
   let init: Uint8Array | null = null;
   const segments: Uint8Array[] = [];
   for (const step of order ?? ['init', ...Array.from({ length: count }, (_, i) => i)]) {
     const group = Array.isArray(step) ? step : [step];
     const names = group.map((n) => (n === 'init' ? 'init.mp4' : `seg-${n}.m4s`));
-    const got = await Promise.all(names.map((name) => timed(name, bytes(`${base}/${name}`))));
+    const got = await Promise.all(names.map((name) => timed(name, bytes(child(name)))));
     for (const [i, n] of group.entries()) {
       if (n === 'init') init = got[i] as Uint8Array;
       else segments.push(got[i] as Uint8Array);
     }
   }
-  init ??= await bytes(`${base}/init.mp4`);
+  init ??= await bytes(child('init.mp4'));
   return { playlist, init, segments, ranges: served.ranges, requests: served.requests, answered, log: [...log] };
 }

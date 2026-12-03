@@ -36,9 +36,11 @@ const knownFor = (q: string) => Object.entries(KNOWN).find(([k]) => q.split('&')
 
 const variants = (await variantQueries()).filter(Boolean);
 // The current best on the phone, and options that only change when bytes are fetched (#10): with them it must
-// serve the very same bytes.
+// serve byte-identical media segments and equivalent init tracks (wall-clock timestamps can differ).
 const BEST = 'exact=1&tail=exact';
 const TIMING_ONLY = ['index=early', 'pre0=1', 'index=early&pre0=1'];
+// Play ids deliberately differ. Compare every other playlist byte, including the child URL structure.
+const withoutPlayId = (text: string) => text.replaceAll(/\?play=[^"\s]+/g, '?play=PLAY');
 
 let dir = '';
 beforeAll(async () => {
@@ -64,7 +66,7 @@ describe.each(files)('%s', (_, make) => {
     '%s serves the plain path’s playlist, init segment and samples',
     async (q) => {
       const got = await play(file, SEG_SEC, q);
-      expect(got.playlist).toBe(plain.playlist);
+      expect(withoutPlayId(got.playlist)).toBe(withoutPlayId(plain.playlist));
       expect(initDifference(plain.init, got.init)).toBeNull();
       const known = knownFor(q);
       const diff = firstDifference(want, segmentsOf(got));
@@ -75,11 +77,11 @@ describe.each(files)('%s', (_, make) => {
   );
 
   it.each(TIMING_ONLY)(
-    '%s on the current best serves its playlist and segments byte for byte',
+    '%s preserves the playlist except play ids, equivalent init tracks and byte-identical media segments',
     async (q) => {
       const best = await play(file, SEG_SEC, BEST);
       const got = await play(file, SEG_SEC, `${BEST}&${q}`);
-      expect(got.playlist).toBe(best.playlist);
+      expect(withoutPlayId(got.playlist)).toBe(withoutPlayId(best.playlist));
       expect(initDifference(best.init, got.init)).toBeNull();
       expect(got.segments.length).toBe(best.segments.length);
       const differs = got.segments.findIndex((b, i) => !Buffer.from(b).equals(best.segments[i] as Uint8Array));

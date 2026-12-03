@@ -1,21 +1,13 @@
-// Spike: a Service Worker that turns a media file as it was downloaded (MKV/MP4) into HLS for Safari's native player.
-// The server only serves the file's bytes. Everything here reuses playsvideo's pipeline.
-//   GET /sws/v/<segSec>/<file>/index.m3u8  playlist from the keyframe index
-//   GET /sws/v/<segSec>/<file>/init.mp4    fMP4 init segment
-//   GET /sws/v/<segSec>/<file>/seg-N.m4s   fMP4 media segment N, remuxed from exact byte ranges
-// <segSec> is the target segment length, so variants can be compared side by side.
-// Query on the playlist URL, per session: ?ahead=N build N segments ahead; ?exact=1 fetch and read only the clusters a
-// segment lives in (collect.ts); ?stream=1 answer segments with a streamed body, one fragment per keyframe (build.ts);
-// ?tail=exact a read near the file's end (the index) fetches from the missing byte on, not the last 4 MiB;
-// ?index=early fetch the file's last bytes (the index) alongside the header; ?pre0=1 fetch the bytes after the
-// header (segment 0's) as soon as it has arrived (early.ts); ?r=<test> rides on the session's byte-range requests,
-// so the Mac's request log (server/files.ts) can tell tests apart.
-// Every byte-range request to the Mac is logged (tap.ts) with the segment it was for.
+// MKV/MP4 → HLS for Safari, using playsvideo's pipeline. The server only serves bytes.
+// /sws/v/<segSec>/<file>/{index.m3u8,init.mp4,seg-N.m4s}; child URLs carry ?play=<id>.
+// Playlist options: ahead=N builds ahead; exact=1 reads cluster spans; stream=1 streams fragments;
+// tail=exact shrinks index reads; index=early fetches the suffix alongside the header;
+// pre0=1 prefetches after the header; r=<test> identifies byte requests in the server log.
 
 import type { ClusterIndex } from '@psv/pipeline/cluster-index.js';
 import { clusterByteRange, readClusterIndex } from '@psv/pipeline/cluster-index.js';
 import type { DemuxResult } from '@psv/pipeline/demux.js';
-import { demuxUrlRanged, getKeyframeIndex } from '@psv/pipeline/demux.js';
+import { getKeyframeIndex } from '@psv/pipeline/demux.js';
 import { buildMkvKeyframeIndexFromSource } from '@psv/pipeline/mkv-keyframe-index.js';
 import type { RangeSource } from '@psv/pipeline/range-source.js';
 import { MAX_AUDIO_PREROLL_SEC, MAX_SEGMENT_KEYFRAME_REWIND_SEC } from '@psv/pipeline/segment-processor.js';
@@ -25,6 +17,7 @@ import { videoCuePositions } from './collect.ts';
 import { demuxEarly } from './early.ts';
 import { exactSpan, planSegments, playlistOf } from './plan.ts';
 import { respond, streamBody } from './respond.ts';
+import { Plays } from './sessions.ts';
 import { tagRequests, tapRangeRequests } from './tap.ts';
 
 declare const self: ServiceWorkerGlobalScope;
@@ -51,6 +44,7 @@ interface Session {
   done: Map<number, Promise<Uint8Array>>;
   queue: Promise<unknown>;
   window: AbortController;
+  lifetime: AbortSignal;
   /** Segments to build ahead of each request (0 = build only what is asked for). */
   ahead: number;
   opts: Opts;
@@ -66,18 +60,22 @@ interface Opts {
   pre0: boolean;
   test: string | null;
 }
-const sessions = new Map<string, Promise<Session>>();
+const sessions = new Plays<Session>();
 
-async function open(file: string, segSec: number, opts: Opts): Promise<Session> {
+async function open(file: string, segSec: number, opts: Opts, controller: AbortController): Promise<Session> {
   const ts = performance.now();
   tagRequests('open');
-  const url = opts.test ? `/${file}?r=${encodeURIComponent(opts.test)}` : `/${file}`;
+  const url = new URL(`/${file}`, self.location.origin);
+  if (opts.test) url.searchParams.set('r', opts.test);
   const window = new AbortController();
   const tailMin = opts.tail ? TAIL_MIN : undefined;
-  const { demux, source } =
-    opts.early || opts.pre0
-      ? await demuxEarly(url, { tail: opts.early, pre0: opts.pre0, tailMin, signal: window.signal, tag: tagRequests })
-      : await demuxUrlRanged(url, tailMin === undefined ? {} : { tailMin });
+  const { demux, source } = await demuxEarly(url.href, {
+    tail: opts.early,
+    pre0: opts.pre0,
+    tailMin,
+    signal: controller.signal,
+    tag: tagRequests,
+  });
   const clusters = await readClusterIndex(demux.input);
   const size = (await source.getSizeOrNull()) ?? 0;
   const index =
@@ -106,6 +104,7 @@ async function open(file: string, segSec: number, opts: Opts): Promise<Session> 
     done: new Map(),
     queue: Promise.resolve(),
     window,
+    lifetime: controller.signal,
     ahead: opts.ahead,
     opts,
     ctx,
@@ -164,7 +163,7 @@ const aborted = (signal: AbortSignal) =>
   );
 
 // Queue one segment build. Without a request signal the result is cached for later requests,
-// and only a jump (s.window) cancels it; segment 0 (the init segment) is never cancelled.
+// a jump cancels queued work; segment 0 survives jumps but ends with its play.
 function build(
   s: Session,
   index: number,
@@ -173,7 +172,7 @@ function build(
 ): Promise<Uint8Array> {
   prefetch(s, index);
   const jobSignal =
-    index === 0 && !request ? undefined : AbortSignal.any([s.window.signal, ...(request ? [request] : [])]);
+    index === 0 ? s.lifetime : AbortSignal.any([s.lifetime, s.window.signal, ...(request ? [request] : [])]);
   const queued = performance.now();
   const run = s.queue.then(async () => {
     if (jobSignal?.aborted) throw new DOMException('abandoned', 'AbortError');
@@ -223,38 +222,37 @@ function masterPlaylist(s: Session, url: URL): string {
   return `#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n#EXT-X-STREAM-INF:BANDWIDTH=${peak},AVERAGE-BANDWIDTH=${avg},CODECS="${[vc, ac].filter(Boolean).join(',')}",RESOLUTION=${w}x${h}\nindex.m3u8\n`;
 }
 
-// The session for one file at one segment length, opened on first use.
+// Each playlist starts a play; child requests carry its id even when two players share a file.
 function session(key: string, file: string, segSec: number, url: URL, name: string): Promise<Session> {
   // ?fresh on the playlist (a new test page) drops every cached session, so each measured run starts cold, and
   // stops their byte prefetches and queued builds: the last test's leftovers would share the link with this one's start.
-  if ((name === 'index.m3u8' || name === 'master.m3u8') && url.searchParams.has('fresh')) closeAll();
-  const cached = sessions.get(key);
-  if (cached) return cached;
+  const playlist = name === 'index.m3u8' || name === 'master.m3u8';
+  if (playlist && url.searchParams.has('fresh')) sessions.clear();
+  if (!playlist) return sessions.get(key);
   const q = url.searchParams;
-  const p = open(file, segSec, {
-    ahead: Number(q.get('ahead') || 0),
-    exact: q.get('exact') === '1',
-    stream: q.get('stream') === '1',
-    tail: q.get('tail') === 'exact',
-    early: q.get('index') === 'early',
-    pre0: q.get('pre0') === '1',
-    test: q.get('r'),
-  });
-  sessions.set(key, p);
-  p.catch(() => {
-    if (sessions.get(key) === p) sessions.delete(key);
-  });
-  return p;
-}
-
-function closeAll(): void {
-  for (const p of sessions.values()) p.then((s) => s.window.abort()).catch(() => {});
-  sessions.clear();
+  return sessions.get(key, (controller) =>
+    open(
+      file,
+      segSec,
+      {
+        ahead: Number(q.get('ahead') || 0),
+        exact: q.get('exact') === '1',
+        stream: q.get('stream') === '1',
+        tail: q.get('tail') === 'exact',
+        early: q.get('index') === 'early',
+        pre0: q.get('pre0') === '1',
+        test: q.get('r'),
+      },
+      controller,
+    ),
+  );
 }
 
 async function answer(s: Session, name: string, url: URL, req: Request): Promise<Response> {
-  if (name === 'index.m3u8') return respond(s.playlist, 'application/vnd.apple.mpegurl', req);
-  if (name === 'master.m3u8') return respond(masterPlaylist(s, url), 'application/vnd.apple.mpegurl', req);
+  const play = encodeURIComponent(url.searchParams.get('play') ?? '');
+  const children = (text: string) => text.replace(/(init\.mp4|seg-\d+\.m4s|index\.m3u8)/g, `$1?play=${play}`);
+  if (name === 'index.m3u8') return respond(children(s.playlist), 'application/vnd.apple.mpegurl', req);
+  if (name === 'master.m3u8') return respond(children(masterPlaylist(s, url)), 'application/vnd.apple.mpegurl', req);
   if (name === 'init.mp4') return respond(await s.init, 'video/mp4', req);
   const n = Number(/^seg-(\d+)\.m4s$/.exec(name)?.[1] ?? Number.NaN);
   if (!Number.isInteger(n) || n < 0 || n >= s.plan.length) return new Response('no such segment', { status: 404 });
@@ -278,9 +276,9 @@ self.addEventListener('fetch', (e) => {
     (async () => {
       const ts = performance.now();
       try {
-        const s = await session(`${segSec}/${file}`, file, segSec, url, name);
+        if (!url.searchParams.has('play')) url.searchParams.set('play', crypto.randomUUID());
+        const s = await session(`${segSec}/${file}/${url.searchParams.get('play')}`, file, segSec, url, name);
         const res = await answer(s, name, url, e.request);
-        // test= ties the request to the test whose player made it (the session's ?r).
         log(
           `req ${name} test=${s.opts.test ?? '-'} range=${e.request.headers.get('range') ?? '-'} ${Math.round(performance.now() - ts)}ms`,
         );
