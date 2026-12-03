@@ -6,6 +6,7 @@ import { pageLabel } from './arms.ts';
 import { $ } from './dom.ts';
 import type { Stored } from './events.ts';
 import { fmtMs } from './format.ts';
+import { fitNames, sameFit } from './label-fit.ts';
 import { sync } from './line-fill.ts';
 import { stopName } from './metro.ts';
 import { type RoundState, reduce, stops, summary } from './round.ts';
@@ -38,10 +39,24 @@ function draw(now = Date.now(), clock = clockAt(now), syncTrack = true): void {
   main.classList.toggle('stale', conn === 'lost' && round !== null);
   // Every banked round, from any state but connecting.
   const all = html`<a class="go" href="/results/">Every round</a>`;
-  if (round) render(html`${roundView(round, picked ?? running()?.test ?? null, now, clock.left)}${all}`, main);
-  else render(conn === 'open' && quiet ? html`${noRound(last)}${all}` : skeleton(), main);
+  if (round) {
+    const current = round;
+    const view = () => html`${roundView(current, picked ?? running()?.test ?? null, now, clock.left, shown)}${all}`;
+    render(view(), main);
+    // The names' room depends on the numbers, which the first render just laid out; one more render if a name changed.
+    const next = fitNames(main);
+    if (!sameFit(next, shown)) {
+      shown = next;
+      render(view(), main);
+    }
+  } else render(conn === 'open' && quiet ? html`${noRound(last)}${all}` : skeleton(), main);
   if (syncTrack) sync(main);
 }
+
+// Station names shortened to fit their rows (ui/label-fit.ts), by station id.
+let shown = new Map<string, string>();
+// The name room changes with the width, so the round is laid out again when the page is resized.
+new ResizeObserver(() => draw()).observe(main);
 
 // A tick can change the finish estimate or infer that a legacy test has started its next jump.
 // Recorded durations only change when a result arrives.

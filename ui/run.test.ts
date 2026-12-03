@@ -32,12 +32,19 @@ afterEach(() => {
 });
 
 test('diag5 follows each test and clears the steps when it finishes', async () => {
-  const main = Object.assign(new EventTarget(), { classList: { toggle: vi.fn() } });
+  // No layout here: the label fit finds no station rows to measure.
+  const main = Object.assign(new EventTarget(), { classList: { toggle: vi.fn() }, querySelectorAll: () => [] });
   const stream = new EventTarget();
   vi.useFakeTimers();
   vi.stubGlobal('document', { querySelector: (selector: string) => (selector === 'main' ? main : {}) });
   vi.stubGlobal('window', globalThis);
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }));
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+    },
+  );
   vi.stubGlobal(
     'EventSource',
     class {
@@ -88,7 +95,7 @@ test('diag5 follows each test and clears the steps when it finishes', async () =
     }
   }
   expect(transitions).toBe(12);
-  expect(metroRows().map(({ row }) => row.match(/class="name"[^>]*>([^<]+)/)?.[1])).toEqual(
+  expect(metroRows().map(({ row }) => row.match(/class="name"[^>]*>(?:<title>[^<]*<\/title>)?([^<]+)/)?.[1])).toEqual(
     stations.map((_, i) => `Test ${i + 1} · Safari`),
   );
 });

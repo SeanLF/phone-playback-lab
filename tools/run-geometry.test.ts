@@ -116,15 +116,21 @@ async function fixturePage() {
 
 // Keep the recorded first test. In the second, make jump 2 stall and pause at jump 3.
 // Shift the timestamps together so the real animation has drawn a partial fill when sampled.
+// The first test's variant names itself in words: a long label that must wrap or shorten, not run under the numbers.
+const longPage = 'sws/index.html?seg=2&exact=1&tail=exact&index=early';
+
 function replay(events: Stored[]) {
   const plan = events.find((event) => event.type === 'plan');
   const second = plan?.tests[1]?.test;
   const cut = events.findIndex((event) => event.type === 'step-start' && event.test === second && event.jump === 3);
   const last = events[cut];
   if (!last || !second) throw new Error('diag5 is missing the second test’s third jump');
-  const feed = events
-    .slice(0, cut + 1)
-    .map((event, i) => (i === cut - 1 && event.type === 'jump' ? { ...event, stalled: true, advanceMs: null } : event));
+  const feed = events.slice(0, cut + 1).map((event, i) => {
+    if (event.type === 'plan') {
+      return { ...event, tests: event.tests.map((t, n) => (n === 0 ? { ...t, page: longPage } : t)) };
+    }
+    return i === cut - 1 && event.type === 'jump' ? { ...event, stalled: true, advanceMs: null } : event;
+  });
   return { feed, last, second };
 }
 
@@ -215,6 +221,22 @@ test.skipIf(!chrome)(
             const context = `${width} ${scheme}`;
             const sizes = await measure();
             equalWidths(sizes, sizes['measured'], context);
+            // No label may meet a number of its own row (station or stop). Screen boxes: CSS translate moves values.
+            const overlapping = () =>
+              evaluate<string[]>(`(() => {
+              const box = (el) => el.getBoundingClientRect();
+              const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+              const shown = (els) => els.filter((el) => box(el).width > 0);
+              const found = [];
+              for (const row of document.querySelectorAll('.metro g[data-id]')) {
+                const numbers = shown([...row.querySelectorAll('text.num')]);
+                for (const label of shown([...row.querySelectorAll('text.name, text.sub, text.stop-name')])) {
+                  for (const number of numbers) if (hit(box(label), box(number))) found.push(label.textContent + ' / ' + number.textContent);
+                }
+              }
+              return found;
+            })()`);
+            expect.soft(await overlapping(), context).toEqual([]);
             const paints = await evaluate<{ color: string; opacity: number; progress: number }[]>(`[
               ...document.querySelectorAll('path.fill[data-link="${second}#1"], path.fill[data-link="${second}#2"], path.fill[data-link="${second}#3"]')
             ].map((path) => {
@@ -253,6 +275,16 @@ test.skipIf(!chrome)(
             expect
               .soft(stopped, context)
               .toEqual({ stroke: paints[1]?.color, strokeWidth: '3px', opacity: '1', full: true });
+            // Names are shortened again when the page is resized in place, not only on load.
+            const other = width === 390 ? 1280 : 390;
+            await page('Emulation.setDeviceMetricsOverride', {
+              width: other,
+              height: 900,
+              deviceScaleFactor: 1,
+              mobile: false,
+            });
+            await evaluate('new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+            expect.soft(await overlapping(), `${context}, resized to ${other}`).toEqual([]);
           }
         }
       } finally {

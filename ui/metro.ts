@@ -41,7 +41,15 @@ const slowNote = (t: TestState, s: TestSummary) =>
     ? `slowest ${fmtMs(s.slowestJump)}`
     : '';
 
-function station(t: TestState, index: number, y: number, live: LiveStop | null, open: boolean): TemplateResult {
+// `shown` is the name after ui/label-fit.ts has shortened it to fit its row; the full name stays in the <title>.
+function station(
+  t: TestState,
+  index: number,
+  y: number,
+  live: LiveStop | null,
+  open: boolean,
+  shown: ReadonlyMap<string, string>,
+): TemplateResult {
   const s = summary(t);
   const sub = stationSub(t, live, open);
   const slow = slowNote(t, s);
@@ -53,7 +61,7 @@ function station(t: TestState, index: number, y: number, live: LiveStop | null, 
     <rect class="hit" x="0" y=${y - ROW.station / 2} width="100%" height=${ROW.station}></rect>
     ${t.status === 'running' ? svg`<circle class="active-ring" cx=${LINE_X} cy=${y} r="11"></circle>` : ''}
     <circle class="dot" cx=${LINE_X} cy=${y} r=${DOT.station}></circle>
-    <text class="name" x=${TEXT_X} y=${nameY}>${name}</text>
+    <text class="name" x=${TEXT_X} y=${nameY}><title>${name}</title>${shown.get(t.test) ?? name}</text>
     ${sub ? svg`<text class="sub" x=${TEXT_X} y=${y + 13}>${sub}</text>` : ''}
     ${cell('first', nameY, first)}
     ${cell('jump', nameY, s.typicalJump === null ? '' : fmtMs(s.typicalJump))}
@@ -124,7 +132,12 @@ const track = (k: Link) =>
 const straight = (y0: number, y1: number) => `M${LINE_X},${y0}V${y1}`;
 
 // The line, its stations and the open station's stops, at the given time (for the live stop).
-export function metro(r: RoundState, open: string | null, now: number): TemplateResult {
+export function metro(
+  r: RoundState,
+  open: string | null,
+  now: number,
+  shown: ReadonlyMap<string, string> = new Map(),
+): TemplateResult {
   const marks: TemplateResult[] = [];
   const links: Link[] = [];
   let y = ROW.head;
@@ -138,7 +151,7 @@ export function metro(r: RoundState, open: string | null, now: number): Template
         : ({ state: 'on', at: stamp(t.startedAt), depart: true } as const);
     if (prev) links.push({ d: straight(prev.y, sy), id: `${t.test}>`, ends: [prev.r, DOT.station], ...into });
     const live = liveStop(t, now);
-    marks.push(station(t, index, sy, live, t.test === open));
+    marks.push(station(t, index, sy, live, t.test === open, shown));
     y += ROW.station;
     prev = { y: sy, r: DOT.station };
     if (t.test !== open) return;

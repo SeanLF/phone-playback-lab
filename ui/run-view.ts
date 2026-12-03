@@ -59,12 +59,18 @@ const standingsTable = (vs: VariantStanding[]) => html`<section class="card stan
   </table>
 </section>`;
 
-export function roundView(r: RoundState, open: string | null, now: number, left: string): TemplateResult {
+export function roundView(
+  r: RoundState,
+  open: string | null,
+  now: number,
+  left: string,
+  shown: ReadonlyMap<string, string>,
+): TemplateResult {
   const vs = standings(r);
   const any = vs.some((v) => v.jumps.length);
   return html`${header(r, left)}${standingsTable(vs)}
     <div class="split">
-      <section class="card line" aria-label="Tests in run order">${metro(r, open, now)}</section>
+      <section class="card line" aria-label="Tests in run order">${metro(r, open, now, shown)}</section>
       <section class="card jumps" aria-labelledby="jumps-h">
         <h2 id="jumps-h">Jump times</h2>
         ${any ? strip(vs) : html`<p class="empty">None yet</p>`}
