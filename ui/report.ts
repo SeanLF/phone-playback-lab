@@ -17,7 +17,13 @@ export interface Report extends Reporter {
 }
 
 // test: the test id the runner gave the page (?r=); '-' when the page was opened by hand.
-export function createReport(test: string, main: HTMLElement = $('main')): Report {
+// off: parts of the page to switch off (offParts, ui/test-media.ts): 'report' leaves the state line out of the
+// page, 'marks' the observer of timing marks (so no step-start beacons).
+export function createReport(
+  test: string,
+  main: HTMLElement = $('main'),
+  off: ReadonlySet<string> = new Set(),
+): Report {
   const TEST = test || '-';
   // Timing marks from before this report belong to an earlier frameless test in the same document.
   const since = performance.now();
@@ -31,7 +37,7 @@ export function createReport(test: string, main: HTMLElement = $('main')): Repor
   state.className = 'state';
   state.setAttribute('role', 'status');
   state.textContent = 'Loading';
-  main.append(state);
+  if (!off.has('report')) main.append(state);
 
   // Each timer's start also goes to the Mac, so its live clock counts from the same moment.
   const started = (step: 'load' | 'jump', at: number, jump?: number) => {
@@ -51,7 +57,7 @@ export function createReport(test: string, main: HTMLElement = $('main')): Repor
       }
     }
   });
-  marks.observe({ type: 'mark', buffered: true });
+  if (!off.has('marks')) marks.observe({ type: 'mark', buffered: true });
 
   const stopped = () => {
     if (closed) throw new Error('The test was stopped.');

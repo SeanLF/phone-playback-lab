@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { askedJumps, DEFAULT_JUMPS, jumpTargets } from './test-media.ts';
+import { askedJumps, DEFAULT_JUMPS, jumpTargets, offParts } from './test-media.ts';
+
+describe('offParts', () => {
+  it('switches nothing off without ?off=', () => {
+    expect(offParts(new URLSearchParams('seg=2')).size).toBe(0);
+    expect(offParts(new URLSearchParams('off=')).size).toBe(0);
+  });
+  it('reads a comma list', () => {
+    expect([...offParts(new URLSearchParams('off=trace,marks'))]).toEqual(['trace', 'marks']);
+  });
+});
 
 describe('jumpTargets', () => {
   it('jumps to the same shares of any length', () => {

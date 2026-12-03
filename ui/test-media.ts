@@ -31,3 +31,15 @@ export function jumpTargets(durationSec: number, asked: number[] | null): number
 
 /** The default file's plan: what pages show until a file's length names its own jumps. */
 export const DEFAULT_JUMPS = jumpTargets(DEFAULT_SRC_SEC, null);
+
+/**
+ * The parts of the test page `?off=a,b` switches off, to bisect #29 (lost frame callbacks) on desktop WebKit;
+ * none by default; a name no part has does nothing. trace: the media-event log (ui/media-trace.ts). marks: the performance.mark calls
+ * (ui/measure.ts) and the observer of them (ui/report.ts). report: the state line. controls: the video's native
+ * controls. raf: the jump's animation-frame loop, polled by a 16 ms timer instead. after: the decoder-state
+ * read after each jump (ui/measure.ts afterJump).
+ */
+
+export function offParts(q: URLSearchParams): ReadonlySet<string> {
+  return new Set((q.get('off') ?? '').split(',').filter(Boolean));
+}

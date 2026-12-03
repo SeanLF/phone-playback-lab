@@ -2,6 +2,7 @@
 //   ?seg=N  target segment length (s)   ?ahead=N  build N segments ahead   ?bw=F  declare F × average bitrate
 //   ?exact=1  fetch only the clusters a segment lives in   ?stream=1  stream segment bodies, a fragment per keyframe
 //   ?tail=exact  read the file's index from where it starts, not the last 4 MiB
+//   ?off=a,b  switch parts of this page off to bisect #29 (names at offParts, ui/test-media.ts); none by default
 //   ?index=early  fetch the file's end (its index) alongside the header   ?pre0=1  prefetch after the header as soon
 //   as it is in, while the index loads
 // run() puts the test into a container and runs it: sws/index.html calls it for its own <main>
@@ -12,7 +13,7 @@ import { measure } from './measure.ts';
 import { traceMedia } from './media-trace.ts';
 import { releaseVideo } from './release-video.ts';
 import { createReport } from './report.ts';
-import { askedJumps, DEFAULT_SRC } from './test-media.ts';
+import { askedJumps, DEFAULT_SRC, offParts } from './test-media.ts';
 
 export interface TestRun {
   // The page's title, naming its variant.
@@ -56,13 +57,15 @@ export function run(main: HTMLElement, q: URLSearchParams, frameless = false): T
   const attributes = { 'aria-label': 'Test video', muted: '', playsinline: '', controls: '' };
   for (const [k, value] of Object.entries(attributes)) v.setAttribute(k, value);
   v.muted = true;
+  const off = offParts(q);
+  if (off.has('controls')) v.removeAttribute('controls');
   player.append(v);
   main.append(player);
 
   const seeks = askedJumps(q);
-  const report = createReport(q.get('r') ?? '', main);
+  const report = createReport(q.get('r') ?? '', main, off);
   const { log } = report;
-  traceMedia(v, log);
+  if (!off.has('trace')) traceMedia(v, log);
   // ?keep=1 leaves the player alive after the test, as before #29's fix, to compare. Otherwise its box is
   // blanked first (same size), so the emptied player's 00:00 never shows; this runs
   // after the test's last report, so it can't change what was measured.
@@ -104,6 +107,7 @@ export function run(main: HTMLElement, q: URLSearchParams, frameless = false): T
         report,
         nudge: q.has('nudge'),
         canvas: q.has('canvas'),
+        off,
       });
       report.done();
     } catch (e) {

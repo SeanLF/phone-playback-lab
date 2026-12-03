@@ -4,6 +4,7 @@
 // target+0.1 with no seek pending (advanceMs). Both reported; ms is primary. Each is also a User
 // Timing measure ("startup", "jump N"), so Web Inspector's timeline shows them.
 import type { JumpEvent, StartupEvent } from './events.ts';
+import { noTiming, type Stamps, userTiming } from './stamps.ts';
 import { jumpTargets } from './test-media.ts';
 
 export interface Reporter {
@@ -25,6 +26,8 @@ export interface MeasureOptions {
   canvas?: boolean;
   /** Diagnosis (#29): after a jump with no picture, try to bring the picture back and log what worked. */
   nudge?: boolean;
+  /** Diagnosis (#29): parts of the page switched off (offParts, ui/test-media.ts); none by default. */
+  off?: ReadonlySet<string>;
 }
 
 // When a frame reached the screen. presentationTime comes from the compositor, so main-thread work
@@ -38,8 +41,8 @@ let clock: Clock = 'presented';
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 // Records a User Timing measure from start to end and returns its length, rounded; null if no end.
-const timing = (name: string, start: number, end: number | null): number | null =>
-  end === null ? null : Math.round(performance.measure(name, { start, end }).duration);
+const timing = (name: string, start: number, end: number | null, t: Stamps): number | null =>
+  end === null ? null : Math.round(t.length(name, start, end));
 
 const firstFrame = (v: HTMLVideoElement): Promise<number | null> =>
   new Promise((res) => {
@@ -60,6 +63,7 @@ async function jump(
   ts: number,
   before: Uint8ClampedArray | string | null,
   log?: (line: string) => void,
+  nextFrame: (f: () => void) => void = requestAnimationFrame, // ?off=raf: a 16 ms timer instead
 ) {
   let pictureAt: number | null = null,
     movedAt: number | null = null,
@@ -98,7 +102,7 @@ async function jump(
       if (movedAt === null && near(0.1)) movedAt = t;
       if (before !== null && canvasAt === null && near(-0.5)) look(t);
       if ((movedAt !== null && (pictureAt !== null || t > movedAt + 1000)) || t - ts > 30000) return res();
-      requestAnimationFrame(tick);
+      nextFrame(tick);
     };
     tick();
   });
@@ -135,16 +139,22 @@ function snapshot(v: HTMLVideoElement): Uint8ClampedArray | string {
   }
 }
 
-// Whether two small draws differ by more than noise: an average of over 3 levels per colour value.
-function changed(a: Uint8ClampedArray | string, b: Uint8ClampedArray | string): boolean {
-  if (typeof a === 'string' || typeof b === 'string') return false;
+// How far two draws are apart: the summed colour difference and the brightness of the second (alpha left out).
+function delta(a: Uint8ClampedArray, b: Uint8ClampedArray): { diff: number; lit: number } {
   let diff = 0;
   let lit = 0;
   for (let i = 0; i < a.length; i++) {
-    if (i % 4 === 3) continue; // alpha
+    if (i % 4 === 3) continue;
     diff += Math.abs((a[i] ?? 0) - (b[i] ?? 0));
     lit += b[i] ?? 0;
   }
+  return { diff, lit };
+}
+
+// Whether two small draws differ by more than noise: an average of over 3 levels per colour value.
+function changed(a: Uint8ClampedArray | string, b: Uint8ClampedArray | string): boolean {
+  if (typeof a === 'string' || typeof b === 'string') return false;
+  const { diff, lit } = delta(a, b);
   // A black draw is no picture: Safari may report the seek done before its layer has a frame.
   return lit > 0 && diff > (a.length / 4) * 3 * 3;
 }
@@ -152,27 +162,13 @@ function changed(a: Uint8ClampedArray | string, b: Uint8ClampedArray | string): 
 // The detector's view of one draw against the pre-seek frame, for the log.
 function describe(a: Uint8ClampedArray | string, b: Uint8ClampedArray): string {
   if (typeof a === 'string') return `before=${a}`;
-  let diff = 0;
-  let lit = 0;
-  for (let i = 0; i < b.length; i++) {
-    if (i % 4 === 3) continue;
-    diff += Math.abs((a[i] ?? 0) - (b[i] ?? 0));
-    lit += b[i] ?? 0;
-  }
+  const { diff, lit } = delta(a, b);
   return `diff=${diff} lit=${lit} threshold=${(a.length / 4) * 9}`;
 }
 
 function compare(a: Uint8ClampedArray | string, b: Uint8ClampedArray | string): string {
   if (typeof a === 'string' || typeof b === 'string') return `error:${typeof a === 'string' ? a : b}`;
-  let diff = 0;
-  let lit = 0;
-  for (let i = 0; i < a.length; i++) {
-    if (i % 4 === 3) continue; // alpha
-    const x = a[i] ?? 0;
-    const y = b[i] ?? 0;
-    diff += Math.abs(x - y);
-    lit += y;
-  }
+  const { diff, lit } = delta(a, b);
   return `${lit === 0 ? 'black' : diff === 0 ? 'same' : 'changed'}(diff=${diff},lit=${lit})`;
 }
 
@@ -230,7 +226,9 @@ async function afterJump(
   pictureAt: number | null,
   canvas: boolean,
   log?: (line: string) => void,
+  off = false,
 ) {
+  if (off) return { landed: v.currentTime, dropped: 0 }; // ?off=after
   const q = v.getVideoPlaybackQuality();
   const decoded = (v as HTMLVideoElement & { webkitDecodedFrameCount?: number }).webkitDecodedFrameCount;
   const ranges = Array.from(
@@ -255,10 +253,12 @@ async function afterJump(
 
 export async function measure(
   v: HTMLVideoElement,
-  { arm, startT0, seeks, report, log, nudge: tryNudge, canvas = false }: MeasureOptions,
+  { arm, startT0, seeks, report, log, nudge: tryNudge, canvas = false, off = new Set() }: MeasureOptions,
 ) {
-  performance.mark('load', { startTime: startT0 });
-  const firstFrameMs = timing('startup', startT0, await firstFrame(v));
+  const stamps = off.has('marks') ? noTiming : userTiming;
+  const poll = off.has('raf') ? (f: () => void) => void setTimeout(f, 16) : undefined;
+  stamps.mark('load', startT0);
+  const firstFrameMs = timing('startup', startT0, await firstFrame(v), stamps);
   const jumps = jumpTargets(v.duration, seeks);
   report.start({ type: 'startup', arm, firstFrameMs, clock, duration: v.duration || 0, jumps });
   for (const [i, target] of jumps.entries()) {
@@ -272,14 +272,14 @@ export async function measure(
     }
     const before = canvas ? snapshot(v) : null;
     const ts = performance.now();
-    performance.mark(`jump ${i + 1}`, { startTime: ts, detail: { to: target } });
-    const { pictureAt, movedAt, canvasAt } = await jump(v, target, ts, before, log);
-    const { landed, dropped } = await afterJump(v, i, pictureAt, canvas, log);
+    stamps.mark(`jump ${i + 1}`, ts, target);
+    const { pictureAt, movedAt, canvasAt } = await jump(v, target, ts, before, log, poll);
+    const { landed, dropped } = await afterJump(v, i, pictureAt, canvas, log, off.has('after'));
     report.seek({
       type: 'jump',
       arm,
       to: target,
-      ms: timing(`jump ${i + 1}`, ts, pictureAt),
+      ms: timing(`jump ${i + 1}`, ts, pictureAt, stamps),
       advanceMs: movedAt === null ? null : Math.round(movedAt - ts),
       canvasMs: canvasAt === null ? null : Math.round(canvasAt - ts),
       landed,
