@@ -206,37 +206,57 @@ async function checkStates(page: Page): Promise<void> {
   assert.deepEqual(done.details, pending.details);
 }
 
+// A load and a jump with no frame seen: every value shows whole (not ellipsised, not cut off) and the rows
+// and tiles keep the heights they had while pending.
+async function checkNoFrame(page: Page, shot: string): Promise<string[]> {
+  await page.goto(`${origin}/sws/`);
+  await page.evaluate('mountReport([10, 20], "report-no-frame")');
+  const pending = await page.evaluate<Snapshot>('snapshot()');
+  await page.evaluate(`applyEvent({ type: 'startup', arm: 'sws2', clock: 'presented',
+    firstFrameMs: null, duration: 70, jumps: [10, 20] })`);
+  await page.evaluate('applyEvent({ type: "jump", to: 10, landed: 10, ms: null })');
+  await page.evaluate('applyEvent({ type: "jump", to: 20, landed: 20, ms: 3_408 })');
+  await page.screenshot({ path: `${shot}.png`, fullPage: true });
+  const done = await page.evaluate<Snapshot>('snapshot()');
+  const cut = await page.evaluate(`Array.from(document.querySelectorAll('.tiles dd, .steps td'), el =>
+    el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight ? el.textContent : null).filter(Boolean)`);
+  const heights = (s: Snapshot) => [...s.rows, ...s.tiles].map((box) => box[3] ?? 0);
+  return [
+    ...(cut as string[]).map((text) => `${shot}: "${text}" doesn't fit`),
+    ...(distance([heights(pending)], [heights(done)]) > 0 ? [`${shot}: a row or tile changed height`] : []),
+  ];
+}
+
 export async function checkReportLayout(browser: Browser, output: string): Promise<string[]> {
   const tests = recordedTests();
   const bundle = await browserModule();
   assert(bundle);
-  const html = readFileSync('www/sws/index.html', 'utf8');
-  const css = readFileSync('www/lab.css', 'utf8');
+  const files: Record<string, { contentType: string; body: string }> = {
+    [`${origin}/sws/`]: { contentType: 'text/html', body: readFileSync('www/sws/index.html', 'utf8') },
+    [`${origin}/lab.css`]: { contentType: 'text/css', body: readFileSync('www/lab.css', 'utf8') },
+    [`${origin}/sws/page.js`]: { contentType: 'text/javascript', body: driver },
+    [`${origin}/report.js`]: { contentType: 'text/javascript', body: bundle },
+  };
+  // One width and scheme. Phone widths: values that saw no frame. The replays run at 390 and 1280.
+  const check = async (page: Page, width: number, colorScheme: string): Promise<string[]> => {
+    const shot = (name: string) => join(output, `${name}-${width}-${colorScheme}`);
+    await page.route('**/*', (route) => {
+      const url = route.request().url();
+      const file = files[url];
+      if (file) return route.fulfill(file);
+      return url === `${origin}/events` ? route.fulfill({ status: 204 }) : route.abort();
+    });
+    const errors = width < 1280 ? await checkNoFrame(page, shot('no-frame')) : [];
+    if (width > 320) for (const test of tests) errors.push(...(await replay(page, test, shot(`${round}-${test.id}`))));
+    if (width === 390 && colorScheme === 'light') await checkStates(page);
+    return errors;
+  };
   const errors: string[] = [];
-  for (const width of [390, 1280]) {
+  for (const width of [320, 390, 1280]) {
     for (const colorScheme of ['light', 'dark'] as const) {
       const page = await browser.newPage({ viewport: { width, height: 844 }, colorScheme, reducedMotion: 'reduce' });
       try {
-        await page.route('**/*', (route) => {
-          switch (route.request().url()) {
-            case `${origin}/sws/`:
-              return route.fulfill({ contentType: 'text/html', body: html });
-            case `${origin}/lab.css`:
-              return route.fulfill({ contentType: 'text/css', body: css });
-            case `${origin}/sws/page.js`:
-              return route.fulfill({ contentType: 'text/javascript', body: driver });
-            case `${origin}/report.js`:
-              return route.fulfill({ contentType: 'text/javascript', body: bundle });
-            case `${origin}/events`:
-              return route.fulfill({ status: 204 });
-            default:
-              return route.abort();
-          }
-        });
-        for (const test of tests) {
-          errors.push(...(await replay(page, test, join(output, `${round}-${test.id}-${width}-${colorScheme}`))));
-        }
-        if (width === 390 && colorScheme === 'light') await checkStates(page);
+        errors.push(...(await check(page, width, colorScheme)));
       } finally {
         await page.close();
       }

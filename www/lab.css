@@ -78,7 +78,9 @@ summary { color: var(--muted); font-size: 13px; padding: 6px 16px; cursor: point
 .tiles dt { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tiles dd { margin: 2px 0 0; font-size: clamp(14px, 4.4vw, 22px); line-height: 28px; font-weight: 600;
   font-variant-numeric: tabular-nums; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tiles dd.bad { color: var(--bad); font-size: clamp(14px, 4.4vw, 17px); }
+/* "No frame seen" is wider than a phone's tile: it wraps to two lines inside the same 28px box. */
+.tiles dd.bad { color: var(--bad); font-size: 13px; line-height: 14px; height: 28px; white-space: normal;
+  display: flex; align-items: center; }
 
 /* Loading placeholders: a grey shape that breathes (opacity only, so it runs off the main thread) */
 .sk { display: inline-block; width: 64px; height: 0.9em; border-radius: 6px; background: var(--seg); vertical-align: -0.1em;
@@ -92,7 +94,8 @@ summary { color: var(--muted); font-size: 13px; padding: 6px 16px; cursor: point
 .state.failed::before { background: var(--bad); }
 
 /* The note and bar sit below the value, so they can use the whole row's width. */
-.steps { --value-width: 8rem; table-layout: fixed; }
+/* Wide enough for the longest value, "No frame seen" (104px at 15px semibold), plus its padding. */
+.steps { --value-width: 9rem; table-layout: fixed; }
 .steps caption { caption-side: bottom; text-align: right; padding: 6px 16px 0; font-size: 12px; color: var(--muted); }
 .steps .step-value { width: var(--value-width); }
 .steps th, .steps td { vertical-align: top; }
