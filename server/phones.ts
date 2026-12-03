@@ -79,6 +79,8 @@ export function phones(
   record: (e: LabEvent) => void,
   beat: Heartbeat = HEARTBEAT,
   app: () => string | null = () => null,
+  // Whether no round is running.
+  idle: () => boolean = () => true,
 ): Phones {
   const clients = new Set<Client>();
   const states = new Map<string, Kept>();
@@ -171,7 +173,8 @@ export function phones(
       const timer = setInterval(() => {
         listen(id);
         void write(client, () => stream.writeSSE({ event: 'ping', data: '' })).catch(() => {});
-        void tell(client, false);
+        // Not while a round runs: a swap closes the stream and would cut its test. The first ping after it tells.
+        if (idle()) void tell(client, false);
       }, beat.pingMs);
       stream.onAbort(() => {
         clearInterval(timer);

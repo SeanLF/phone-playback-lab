@@ -6,7 +6,7 @@
 // lock was requested once, is the same object, and was never released.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import type { Browser } from 'playwright';
+import type { Browser, Page } from 'playwright';
 
 const origin = 'http://swap.test';
 const FILES: Record<string, string> = {
@@ -78,22 +78,46 @@ const init = `
 
 const hash = (c: string) => c.repeat(64);
 
+// Serves www/ from disk, noting each request for the app's script (its query). Another version of the app is the
+// same code under another hash; the first `broken` requests for the script get a syntax error.
+async function serve(page: Page, app: string, requested: string[], broken = 0): Promise<void> {
+  await page.route(`${origin}/**`, (route) => {
+    const { pathname, search } = new URL(route.request().url());
+    const type = FILES[pathname];
+    if (!type) return route.fulfill({ status: 204 });
+    if (pathname === '/remote-app.js' && requested.push(search) <= broken)
+      return route.fulfill({ contentType: type, body: 'export const = ;' });
+    const v = /[?&]v=([0-9a-f]{64})/.exec(search)?.[1];
+    const body = readFileSync(`www${pathname}`, 'utf8').replaceAll(app, v ?? app);
+    return route.fulfill({ contentType: type, body });
+  });
+}
+
+// A half-written build: the first load of the app fails to parse. The loader's retry must get its own URL, as
+// a module that failed stays failed for its URL, and then start the app.
+async function checkRetry(browser: Browser, app: string): Promise<void> {
+  const requested: string[] = [];
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  try {
+    await page.addInitScript(init);
+    await serve(page, app, requested, 1);
+    await page.goto(`${origin}/remote.html`);
+    await page.locator('#bar').waitFor({ timeout: 8000 });
+    assert.equal(requested.length, 2, 'the loader tried again, once');
+    assert.equal(new Set(requested).size, 2, 'each attempt has its own URL');
+    assert.equal(await page.locator('#app > p').count(), 0, 'the failure message went away');
+  } finally {
+    await page.close();
+  }
+}
+
 export async function checkRemoteSwap(browser: Browser): Promise<void> {
   const built = JSON.parse(readFileSync('www/build.json', 'utf8')) as { app: string };
   const requested: string[] = [];
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   try {
     await page.addInitScript(init);
-    await page.route(`${origin}/**`, (route) => {
-      const { pathname, search } = new URL(route.request().url());
-      const type = FILES[pathname];
-      if (!type) return route.fulfill({ status: 204 });
-      if (pathname === '/remote-app.js') requested.push(search);
-      // Another version of the app: the same code under another hash.
-      const v = /^\?v=([0-9a-f]{64})$/.exec(search)?.[1];
-      const body = readFileSync(`www${pathname}`, 'utf8').replaceAll(built.app, v ?? built.app);
-      return route.fulfill({ contentType: type, body });
-    });
+    await serve(page, built.app, requested);
     await page.goto(`${origin}/remote.html`);
     await page.locator('#bar').waitFor();
     await page.locator('body[data-loading]').waitFor({ state: 'detached' });
@@ -114,7 +138,7 @@ export async function checkRemoteSwap(browser: Browser): Promise<void> {
     const before = await state();
     assert.deepEqual([before.open, before.made, before.bars, before.css], [2, 2, 1, 1], 'one app: two streams');
     assert(before.listeners > 0, 'listeners are counted');
-    assert.deepEqual(requested, [''], 'the first load asks for the app unversioned');
+    assert.deepEqual(requested, ['?v=served&n=1'], 'the first load asks for the app as served');
 
     // The announced hash is the running one: nothing happens.
     await announce(built.app);
@@ -139,7 +163,7 @@ export async function checkRemoteSwap(browser: Browser): Promise<void> {
       await page.waitForTimeout(2000);
       const after = await state();
       assert.deepEqual(after, { ...before, made: 2 + 2 * (i + 1) }, `swap ${i + 1} leaves nothing behind`);
-      assert.equal(requested.filter((v) => v === `?v=${app}`).length, 1, `${app.slice(0, 4)} imported once`);
+      assert.equal(requested.filter((v) => v.startsWith(`?v=${app}&`)).length, 1, `${app.slice(0, 4)} imported once`);
     }
     const closed = await page.evaluate<boolean>('swap.sources.slice(0, -2).every((s) => s.closed)');
     assert(closed, 'every earlier EventSource is closed');
@@ -159,7 +183,8 @@ export async function checkRemoteSwap(browser: Browser): Promise<void> {
       'each app reports its own hash when its stream opens',
     );
     assert.equal(new Set(reports.map((r) => r.shell)).size, 1, 'the loader hash stays the same');
-    console.log('Remote swap checks passed: 2 swaps, 1 wake lock, no reload');
+    await checkRetry(browser, built.app);
+    console.log('Remote swap checks passed: 2 swaps, 1 wake lock, no reload, a failed load retried');
   } finally {
     await page.close();
   }

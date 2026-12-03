@@ -68,6 +68,7 @@ export function lab(o: LabOptions): { app: Hono; control: Hono } {
     events.record,
     { pingMs: o.pingMs ?? HEARTBEAT.pingMs, silentMs: o.silentMs ?? HEARTBEAT.silentMs },
     () => built()?.app ?? null,
+    () => !run.running(),
   );
   events.subscribe(ph.observe);
   const run = runner({

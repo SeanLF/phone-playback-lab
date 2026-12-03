@@ -88,6 +88,11 @@ const ctx: Ctx = {
   },
 };
 
+// A module that failed to load stays failed for its URL as long as the document lives (a half-written build,
+// say), so each attempt asks for its own; the server ignores the query.
+let attempts = 0;
+const attempt = (hash: string) => `/remote-app.js?v=${hash || 'served'}&n=${++attempts}`;
+
 // Imports a version of the app first, so one that fails to load leaves the running app alone, then stops the
 // running app and starts the new one.
 async function mount(url: string, as?: string): Promise<void> {
@@ -105,8 +110,8 @@ async function reconcile(): Promise<void> {
   if (busy) return;
   busy = true;
   try {
-    if (!running && !wanted) await mount('/remote-app.js');
-    while (wanted && wanted !== running?.hash) await mount(`/remote-app.js?v=${wanted}`, wanted);
+    if (!running && !wanted) await mount(attempt(''));
+    while (wanted && wanted !== running?.hash) await mount(attempt(wanted), wanted);
   } catch (e) {
     send({ type: 'debug', src: 'remote', line: `app failed to load: ${String(e)}`.slice(0, 300) });
     // With no app there is nothing to show or to carry on with: say so, and try again.

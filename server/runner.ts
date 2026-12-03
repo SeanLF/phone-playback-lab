@@ -219,9 +219,9 @@ export function runner(d: RunnerDeps) {
     running: () => active?.spec.name ?? null,
     eventDevice,
 
-    // Starts a round unless a check refuses it (after pushing a stale app); returns its id and tests, or the refusals.
+    // Starts a round unless a check refuses it (a stale app is pushed first, but not during a round: no swap then).
     async start(spec: Spec): Promise<{ ok: true; id: string; tests: string[] } | { ok: false; refusals: Refusal[] }> {
-      await updateApps(d, targets(spec));
+      if (!active) await updateApps(d, targets(spec));
       const refusals = roundPreflight(d, targets(spec), active?.spec.name ?? null, true, !!spec.desktop);
       if (refusals.length) return { ok: false, refusals };
       const queue = spec.pages.map(({ page, label }, i) => ({ test: newTest(i + 1), page, label }));

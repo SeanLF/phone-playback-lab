@@ -81,3 +81,44 @@ describe('a round with a stale app', () => {
     expect(error).toMatchObject({ data: { refusals: [{ check: 'page' }] } });
   });
 });
+
+describe('during a round', () => {
+  const running = (l: Lab) =>
+    until(
+      () => status(l),
+      (s) => s.round !== null,
+    );
+
+  it('announces a new build only after the round ends', async () => {
+    const l = await start({ pingMs: 50 });
+    const f = await l.phone();
+    await l.ctl.round.start({ name: 'r1', pages: ['sws/index.html?fake=1500'], link: 'wifi' });
+    await running(l);
+    rebuilt(l, NEW_APP);
+    await new Promise((r) => setTimeout(r, 400));
+    expect(f.swaps).toEqual([]);
+    await until(
+      () => status(l),
+      (s) => s.last?.name === 'r1',
+    );
+    await until(
+      async () => f.swaps,
+      (swaps) => swaps.length === 1,
+    );
+    expect(f.swaps).toEqual([NEW_APP]);
+    expect(l.results('r1').round?.tests.map((t) => t.status)).toEqual(['done']);
+  });
+
+  it('pushes nothing for a second round.start that is refused for the running one', async () => {
+    const l = await start({ pingMs: 60_000, silentMs: 120_000 });
+    const f = await l.phone();
+    await l.ctl.round.start({ name: 'r1', pages: ['sws/index.html?fake=1500'], link: 'wifi' });
+    await running(l);
+    rebuilt(l, NEW_APP);
+    const [error] = await round(l, ['sws/index.html?fake=200']);
+    expect(error).toMatchObject({
+      data: { refusals: expect.arrayContaining([{ check: 'round', why: expect.any(String) }]) },
+    });
+    expect(f.swaps).toEqual([]);
+  });
+});
