@@ -5,6 +5,8 @@
 //   ?src=URL          what to play (an HLS playlist or an MP4)
 //   ?seeks=777,1553   targets in seconds; default 35, 70, 20, 90 and 55% of the duration, 10 s before the end
 //   ?window=3000      how long each window counts, from the end of the seek (ms)
+//   ?draw=0           don't draw the video onto a canvas (drawing it every frame kept callbacks firing on the
+//                     iPhone in the lab's rounds diag17 and diag18); a window then judges the picture by the clock
 //   ?report=1         also send each line of the result to the page's server (the lab's /events), for a phone
 
 interface Row {
@@ -27,6 +29,7 @@ const q = new URLSearchParams(location.search);
 const src = q.get('src') ?? '/m/hls/index.m3u8';
 const windowMs = Number(q.get('window') ?? 3000);
 const shares = [0.35, 0.7, 0.2, 0.9, 0.55];
+const drawing = q.get('draw') !== '0';
 // With ?report=1, one line to the lab's event log (as a 'debug' event; ui/events.ts).
 const report = (line: string) => {
   if (q.get('report') === '1')
@@ -66,7 +69,7 @@ function draw(): void {
   const pixels = g.getImageData(0, 0, canvas.width, canvas.height).data.join();
   if (pixels !== last) canvasChanges++;
   last = pixels;
-  requestAnimationFrame(draw);
+  if (drawing) requestAnimationFrame(draw);
 }
 
 // The frame callbacks, as the lab makes them: one chain, each callback asking for the next, running across every
@@ -93,15 +96,28 @@ async function measure(seek: number, target: number, seekedMs: number | null, sh
   return { seek, target, seekedMs, rvfc, oneShot: shot(), canvasChanges, played, decodedFrames: decoded() - d0 };
 }
 
+// A seek's window "lost" callbacks when the picture moved (the clock advanced over half a second and the canvas
+// changed several times) but rVFC fired for under half of those changes. The startup row (seek 0) is not a seek.
+// Without drawing (?draw=0) the picture is judged by the clock alone: about 24 frames a second of playing time.
+function lost(r: Row): boolean {
+  const frames = drawing ? r.canvasChanges : Math.round(r.played * 24);
+  return r.seek > 0 && r.played > 0.5 && frames >= 5 && r.rvfc < frames / 2;
+}
+
 function verdict(rows: Row[]): string {
-  const stopped = rows.find((r) => r.rvfc === 0 && r.canvasChanges > 0);
+  const stopped = rows.find(lost);
   if (stopped) {
     const later = rows.filter((r) => r.seek > stopped.seek);
-    const never = later.every((r) => r.rvfc === 0) ? ' and never came back' : ', then came back';
-    return `rVFC stopped after seek ${stopped.seek} (to ${stopped.target} s) while the canvas kept changing${never}`;
+    const after =
+      later.length === 0
+        ? ' (the last seek: no later window to check)'
+        : later.every(lost)
+          ? ', and in every later window'
+          : ', then came back';
+    return `rVFC fired for ${stopped.rvfc} of ${drawing ? `${stopped.canvasChanges} canvas changes` : `about ${Math.round(stopped.played * 24)} frames played`} after seek ${stopped.seek} (to ${stopped.target} s)${after}`;
   }
-  if (rows.some((r) => r.rvfc === 0)) return 'rVFC stopped, but so did the canvas: no new picture either';
-  return 'rVFC fired after every seek';
+  if (rows.some((r) => r.seek > 0 && r.rvfc === 0)) return 'rVFC stopped, but so did the picture: no new frames either';
+  return 'rVFC kept pace with the picture after every seek';
 }
 
 function table(rows: Row[]): string {
@@ -126,7 +142,7 @@ async function main(): Promise<void> {
   const playing = once('playing', 20000);
   await video.play();
   if (!(await playing)) throw new Error('never started playing');
-  requestAnimationFrame(draw);
+  if (drawing) requestAnimationFrame(draw);
   video.requestVideoFrameCallback(count);
   const end = video.duration - 10;
   const targets =

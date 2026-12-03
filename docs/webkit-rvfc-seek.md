@@ -7,6 +7,11 @@ any desktop engine (results below). The iPhone evidence so far comes from the la
 from this page (see "How the page differs from the lab"). Run the page on the iPhone first; file only if it
 fails there.
 
+**Drawing hides it.** In the lab's rounds diag17 and diag18 (80 jumps), drawing the video onto a canvas on every
+animation frame stopped the bug: no callbacks were lost, against about half of tests before. This page draws by
+default, which may be why no engine below showed the bug. Run it on the iPhone with `?draw=0` as well, which
+judges the picture by the clock instead.
+
 ## Title
 
 iOS Safari: requestVideoFrameCallback stops firing after a seek in a native-HLS video while the video keeps
@@ -15,9 +20,10 @@ playing
 ## Summary
 
 On iPhone Safari, after some seeks in a `<video>` playing an fMP4 HLS stream with Safari's own player,
-`requestVideoFrameCallback` stops calling back. The video keeps playing. Callbacks never come back for the life
-of the page: requests made after the seek never fire, and hiding and showing the video, taking it out of the
-page and putting it back, pause then play, or another seek do not help.
+`requestVideoFrameCallback` stops calling back. The video keeps playing. In the lab's player, later seeks in the
+same page failed too (diag11), and hiding and showing the video, taking it out of the page and putting it back,
+pause then play, and a short seek did not bring callbacks back (the lab's `?nudge=1` rounds, issue #29); this
+page tests neither.
 
 ## Steps to reproduce
 
@@ -48,7 +54,7 @@ From the lab's rounds on an iPhone with iOS 27.2.1 (issue #29):
   later "enqueued: 49, displayed: 51" for the failing seeks (iPhone syslog during diag11).
 - In diag11, all 5 failing tests failed first at the second seek (777 s → 1553 s) and at every later seek.
   Seeking to 1553 s failed in 5 of 6 tests when it came first (diag12). Other files failed at other targets.
-- It happens with and without an iframe around the page.
+- It happens with and without an iframe around the page (diag16: 5 of 6 tests framed, 1 of 6 without).
 
 ## The page
 
@@ -58,7 +64,7 @@ From the lab's rounds on an iPhone with iOS 27.2.1 (issue #29):
 callback asking for the next, as the lab does; before each seek the page also asks for one callback of its own
 and records whether it fired.
 
-`node tools/rvfc-repro.ts` makes the streams from `media/long-h264-eac3.mkv` (`mise run media`), serves them and
+`node tools/rvfc-repro.ts` makes the streams from `www/media/long-h264-eac3.mkv` (`mise run media`), serves them and
 the page on 127.0.0.1:47950, and runs the page in a desktop engine (`--engine webkit|chromium|chrome|safari`,
 `--stream hls|hls-aac|mp4`, `--runs N`, `--seeks`, `--delay MS` for slow media requests). `--engine none` only
 serves, for another device.
@@ -94,9 +100,9 @@ window after a seek with no callbacks while the canvas changed.
 
 - No Service Worker: the lab's playlist and segments come from a worker that remuxes MKV byte ranges; here
   FFmpeg cut them in advance. Segment cuts follow the same rule (first keyframe at or after each 2 s), so they
-  land on the same keyframes, but the bytes inside the fMP4 boxes differ.
-- Served from 127.0.0.1 with no delay: seeks finish in 11–45 ms (`seekedMs` in the logs) against 300–770 ms on
-  the iPhone over Wi-Fi. `--delay 300` brings them to 340–910 ms; it still did not stop in WebKit.
+  should land on the same keyframes (not compared byte by byte), but the bytes inside the fMP4 boxes differ.
+- Served from 127.0.0.1 with no delay: seeks finish in 11–45 ms (`seekedMs` in the logs) against hundreds of
+  milliseconds on the iPhone over Wi-Fi (jump medians of 267 ms in round base4, with slower outliers). `--delay 300` brings them to 340–910 ms; it still did not stop in WebKit.
 - Windows start at `seeked`; the lab's jump timer starts at the seek and waits for a frame near the target.
 - The page has no stats overlay, loading ring or report around the video.
 - Desktop engines here are headless Playwright builds, not Safari, and none of them is iOS: the iPhone's

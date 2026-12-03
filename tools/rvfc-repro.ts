@@ -170,14 +170,14 @@ try {
       (e: Error): Result => ({ userAgent: '', error: e.message }),
     );
     appendFileSync(log, `${JSON.stringify({ at: new Date().toISOString(), run: i, url, ...result })}\n`);
-    if (result.verdict?.startsWith('rVFC stopped after')) stopped++;
+    if (result.verdict?.startsWith('rVFC fired for ')) stopped++;
     if (result.error) failed++;
     const counts = result.rows?.map((r) => `${r.target}s:${r.rvfc}/${r.canvasChanges}${r.oneShot ? '' : '!'}`) ?? [];
     // target:callbacks/canvas changes, ! when the request made before the seek never fired
     console.log(`run ${i}: ${result.error ?? result.verdict}  ${counts.join(' ')}`);
   }
   console.log(
-    `${args.engine} ${args.stream}: rVFC stopped while the canvas changed in ${stopped} of ${runs - failed} runs; ${failed} failed to run (${log})`,
+    `${args.engine} ${args.stream}: rVFC fell behind the picture in ${stopped} of ${runs - failed} runs; ${failed} failed to run (${log})`,
   );
 } finally {
   driver?.kill();
