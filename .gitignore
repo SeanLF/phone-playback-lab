@@ -38,6 +38,7 @@ www/sws/test.js
 www/swhold/page.js
 www/swhold/sw.js
 www/psvm/*.js
+www/rvfc-repro/page.js
 
 # Test media from `mise run media` (CC BY open movies; never committed)
 www/media/

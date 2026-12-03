@@ -99,6 +99,12 @@ export default defineConfig([
     { playsvideo: `${PSV_BUILD}/index.js` },
     [copyVendor],
   ),
+  // The WebKit bug reproduction (#29): standalone and unminified, so its bundle can be attached to the report.
+  {
+    input: 'spikes/rvfc-repro/page.ts',
+    platform: 'browser',
+    output: { file: 'www/rvfc-repro/page.js', format: 'esm' },
+  },
   worker('spikes/sw-hls/sw.ts', 'www/sws/sw.js'),
   worker('spikes/swhold/sw.ts', 'www/swhold/sw.js'),
 ]);
