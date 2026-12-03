@@ -5,7 +5,8 @@ import { sharedLine, variantNames } from './variant-names.ts';
 const A = 'Safari, exact ranges, small index read';
 const B = 'Safari, exact ranges, small index read, index early';
 
-// Labels as ui/arms.ts builds them: a non-empty subset of the parts, always in the same order.
+// Labels of parts from a pool, in any order and with repeats (arms build them ordered and once, but names must
+// stay sound for any list).
 const POOL = [
   'Safari',
   '2 s segments',
@@ -15,9 +16,9 @@ const POOL = [
   'prefetch after header',
   'no iframe',
 ];
-const label = fc.subarray(POOL, { minLength: 1 }).map((parts) => POOL.filter((p) => parts.includes(p)).join(', '));
+const label = fc.array(fc.constantFrom(...POOL), { minLength: 1, maxLength: 5 }).map((parts) => parts.join(', '));
 const rounds = fc.array(label, { minLength: 2, maxLength: 6 });
-const partsOf = (l: string) => l.split(', ');
+const partsOf = (l: string) => [...new Set(l.split(', '))];
 // A name capitalises its first letter, so compare parts without case.
 const lower = (parts: string[]) => parts.map((p) => p.toLowerCase()).sort();
 
@@ -51,6 +52,7 @@ test("every part of every label is in the shared line or in that variant's name,
       for (const l of unique) {
         const name = names.get(l) ?? '';
         const parts = partsOf(l);
+        if (name === l) continue;
         if (name.startsWith('Without ')) {
           expect(parts.every((p) => shared.includes(p))).toBe(true);
           continue;
@@ -79,6 +81,14 @@ test('distinct labels get distinct names', () => {
     fc.property(rounds, (labels) => {
       const { names } = variantNames(labels);
       expect(new Set(names.values()).size).toBe(new Set(labels).size);
+    }),
+  );
+});
+
+test('no name is empty or a bare "Without"', () => {
+  fc.assert(
+    fc.property(rounds, (labels) => {
+      for (const name of variantNames(labels).names.values()) expect(name.replace(/^Without\s*$/, '')).not.toBe('');
     }),
   );
 });
