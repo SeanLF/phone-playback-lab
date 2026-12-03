@@ -46,3 +46,23 @@ const Stack = v.object({
 
 export const View = v.union([Leaf, Stack]);
 export type View = v.InferOutput<typeof View>;
+
+// The most a view message may weigh, in bytes of JSON: the Mac won't send more and a phone won't parse more.
+export const MAX_VIEW_BYTES = 64 * 1024;
+
+export type ParsedView = { ok: true; view: View } | { ok: false; why: string };
+
+// A view message's data, checked as the phone must: its size before JSON.parse, then the schema.
+export function parseView(data: string): ParsedView {
+  // A UTF-16 unit is at least one byte in UTF-8, so a longer string is surely too big and costs no encoding.
+  if (data.length > MAX_VIEW_BYTES || new TextEncoder().encode(data).length > MAX_VIEW_BYTES)
+    return { ok: false, why: `over ${MAX_VIEW_BYTES / 1024} KB` };
+  let json: unknown;
+  try {
+    json = JSON.parse(data);
+  } catch {
+    return { ok: false, why: 'not JSON' };
+  }
+  const r = v.safeParse(View, json);
+  return r.success ? { ok: true, view: r.output } : { ok: false, why: r.issues[0]?.message ?? 'not a view' };
+}

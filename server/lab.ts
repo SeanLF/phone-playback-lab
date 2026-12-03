@@ -16,6 +16,7 @@ import { HEARTBEAT, phones } from './phones.ts';
 import { rowsFromEvents, summarize } from './results.ts';
 import { runner, SIM } from './runner.ts';
 import type { RunnerDeps } from './runner-types.ts';
+import { screens } from './screens.ts';
 
 export interface LabOptions {
   // The repository (for HEAD, media/manifest.json and the results bank, results/), the served pages and
@@ -69,8 +70,11 @@ export function lab(o: LabOptions): { app: Hono; control: Hono } {
     { pingMs: o.pingMs ?? HEARTBEAT.pingMs, silentMs: o.silentMs ?? HEARTBEAT.silentMs },
     () => built()?.app ?? null,
     () => !run.running(),
+    () => feed.current(),
   );
+  const feed = screens((json) => void ph.showView(json));
   events.subscribe(ph.observe);
+  events.subscribe(feed.observe);
   const run = runner({
     phones: ph,
     link: o.link,

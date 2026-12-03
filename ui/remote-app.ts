@@ -1,6 +1,7 @@
 // The phone's test remote app: what the remote's loader (ui/remote-loader.ts) mounts and swaps in place, so
 // the wake lock and the event streams the loader holds survive a change here. It stays the top page while
-// tests load in iframes, one per slot (ui/remote-frames.ts). The status pill shows the round's progress (from
+// tests load in iframes, one per slot (ui/remote-frames.ts). Between tests it shows the screen the Mac
+// describes as a view (ui/remote-view.ts); over a test, the status pill shows the round's progress (from
 // the lab's event stream) with a ring, or the running test's title when no round is planned. It tells the
 // Mac its state as events: the hashes of the loader and of this app (remote) each time its control stream
 // opens, and whether its screen stays on (screen); the Mac's preflight and round runner go by them
@@ -13,6 +14,7 @@ import { pill } from './pill.ts';
 import type { Ctx } from './remote-ctx.ts';
 import { frames } from './remote-frames.ts';
 import { MARKUP } from './remote-markup.ts';
+import { screenView } from './remote-view.ts';
 import { finished, type RoundState, reduce } from './round.ts';
 import { debug, send } from './send.ts';
 import { type Go, placement } from './slots.ts';
@@ -22,7 +24,7 @@ declare const LAB_APP: string;
 export const hash = LAB_APP;
 
 const SKELETON_MAX_MS = 5000;
-const STYLES = ['/lab.css', '/remote-app.css'];
+const STYLES = ['/lab.css', '/mascot.css', '/view.css', '/remote-app.css'];
 
 // Resolves at the stream's first open or error.
 function firstConnection(source: EventSource, signal: AbortSignal): Promise<void> {
@@ -65,50 +67,37 @@ async function startApp(ctx: Ctx, life: AbortController): Promise<void> {
   const bar = $('#bar', ctx.slot);
   const msg = $('#msg', ctx.slot);
   const ring = $('#ring', ctx.slot);
+  const view = $('#view', ctx.slot);
   const id = ctx.id;
   const beacon = (line: string) => debug('remote', line);
-  const status = (state: 'connected' | 'running' | 'done' | 'error', text: string) => {
+  const screen = screenView(view, beacon);
+  const status = (state: 'connected' | 'running' | 'error', text: string) => {
     bar.dataset['state'] = state;
     msg.textContent = text;
   };
 
   let round: RoundState | null = null;
-  // A finished round's result turns back to Ready after a minute.
-  let readyTimer = 0;
-  // Shows the round's progress; false when there is no round to show.
+  // Shows the running round's progress in the pill; false when there is none. A finished round's result is
+  // the Mac's view (server/screens.ts), not the pill.
   function showProgress(): boolean {
-    clearTimeout(readyTimer);
-    if (!round) return false;
-    const p = pill(round, Date.now());
-    if (p.state === 'ready') {
-      delete bar.dataset['progress'];
-      bar.removeAttribute('aria-label');
-      status('connected', 'Ready');
-      return true;
-    }
+    const p = round && pill(round, Date.now());
+    if (p?.state !== 'running') return false;
     bar.dataset['progress'] = '';
-    if (p.state === 'done') {
-      ring.style.setProperty('--p', '1');
-      status('done', p.text);
-      if (p.failed)
-        msg.append(
-          ' · ',
-          Object.assign(document.createElement('b'), { className: 'bad', textContent: `${p.failed} failed` }),
-        );
-      readyTimer = window.setTimeout(showProgress, p.until - Date.now());
-      bar.setAttribute('aria-label', msg.textContent ?? '');
-      return true;
-    }
     ring.style.setProperty('--p', String(p.fraction));
     status('running', p.text);
     bar.setAttribute('aria-label', `${p.text}, ${Math.round(p.fraction * 100)}% of the round`);
     return true;
   }
 
-  const shown = frames(ctx.slot, { round: () => round, progress: showProgress, status });
+  // The view covers the frames and the pill while the phone is idle (the Mac's go idle.html), and at the start.
+  const idle = (on: boolean) => {
+    view.hidden = !on;
+    bar.toggleAttribute('data-covered', on);
+  };
+  idle(true);
+  const shown = frames(ctx.slot, { round: () => round, progress: showProgress, status, idle });
   signal.addEventListener('abort', () => {
     shown.stop();
-    clearTimeout(readyTimer);
   });
 
   const wake = ctx.wake.note();
@@ -135,7 +124,6 @@ async function startApp(ctx: Ctx, life: AbortController): Promise<void> {
       // A page loaded after the round ended is not part of it: drop the round's result.
       if (round?.tests.every(finished)) {
         round = null;
-        clearTimeout(readyTimer);
         delete bar.dataset['progress'];
       }
       shown.show(go, at, beacon);
@@ -146,10 +134,20 @@ async function startApp(ctx: Ctx, life: AbortController): Promise<void> {
   control.addEventListener('app', (e) => ctx.update((e as MessageEvent<string>).data), { signal });
   // The Mac pings every few seconds; a phone that doesn't answer is not connected (server/phones.ts).
   control.addEventListener('ping', () => navigator.sendBeacon(`/ctl/alive?id=${id}`), { signal });
-  control.addEventListener('error', () => status('error', 'Disconnected from the Mac, retrying…'), { signal });
+  // The screen between tests, sent when the stream opens and whenever it changes.
+  control.addEventListener('view', (e) => screen.apply((e as MessageEvent<string>).data), { signal });
+  control.addEventListener(
+    'error',
+    () => {
+      status('error', 'Disconnected from the Mac, retrying…');
+      screen.offline(true);
+    },
+    { signal },
+  );
   control.addEventListener(
     'open',
     () => {
+      screen.offline(false);
       send({ type: 'remote', phone: id, shell: ctx.shell, app: hash });
       ctx.tellScreen();
       if (!showProgress() && bar.dataset['state'] !== 'running') status('connected', 'Connected');
@@ -177,7 +175,7 @@ async function startApp(ctx: Ctx, life: AbortController): Promise<void> {
   });
   signal.addEventListener('abort', () => clearTimeout(cap));
   const settled = Promise.all([
-    shown.firstFrame,
+    screen.first,
     ctx.wake.first,
     firstConnection(control, signal),
     firstConnection(lab, signal),

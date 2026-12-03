@@ -13,7 +13,7 @@
 // (POST /ctl/alive), as the remote does, until it goes silent: a phone whose network vanished without
 // closing its stream. An `app` event naming another app than it runs swaps it as the remote's loader does
 // (ui/remote-loader.ts): its pages unload, and it reports the new app (a remote with `update: false` ignores
-// them, as one whose new app failed to load would). Prints every control message, and flags a test loaded over one still running. Tests
+// them, as one whose new app failed to load would). A `view` event is recorded in `views`. Prints every control message, and flags a test loaded over one still running. Tests
 // use fakeRemote().
 import { parseArgs } from 'node:util';
 import type { LabEvent } from '../ui/events.ts';
@@ -48,6 +48,8 @@ export interface FakeRemote {
   close: () => void;
   // The app hashes it swapped to, in order.
   swaps: string[];
+  // The screens (view events' JSON) the Mac sent it, in order.
+  views: string[];
   // The phone's network vanishes (true) with its stream left open, as a suspended tunnel does: it stops
   // answering pings and sending events, and its pages' pending events are lost. false: it is back.
   silent: (on: boolean) => void;
@@ -129,6 +131,7 @@ export async function fakeRemote(server: string, o: FakeRemoteOptions): Promise<
 
   const messages: Go[] = [];
   const swaps: string[] = [];
+  const views: string[] = [];
   let app = o.app ?? (await built()).app;
   let screenState: Screen = o.screen ?? 'awake';
   const report = async () => {
@@ -203,6 +206,7 @@ export async function fakeRemote(server: string, o: FakeRemoteOptions): Promise<
     else if (!line.startsWith('data:')) return;
     else if (event === 'ping') answer();
     else if (event === 'app') void swap(line.slice(5).trim());
+    else if (event === 'view') views.push(line.slice(5).trim());
     else if (!silent) load(JSON.parse(line.slice(5)) as Go);
   };
   void (async () => {
@@ -223,6 +227,7 @@ export async function fakeRemote(server: string, o: FakeRemoteOptions): Promise<
   return {
     messages,
     swaps,
+    views,
     async screen(state) {
       if (state === 'hidden') for (const slot of [...shown.keys()]) unload(slot);
       screenState = state;

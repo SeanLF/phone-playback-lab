@@ -19,7 +19,11 @@ const init = `
     constructor(url) {
       super();
       if (url.startsWith('/ctl/')) globalThis.control = this;
-      queueMicrotask(() => this.dispatchEvent(new Event('open')));
+      queueMicrotask(() => {
+        this.dispatchEvent(new Event('open'));
+        // The Mac's first view, as the control stream sends it on connect (server/screens.ts).
+        if (url.startsWith('/ctl/')) this.dispatchEvent(Object.assign(new Event('view'), { data: '{"part":"stack","children":[{"part":"pill","state":"ready","text":"Ready"},{"part":"mascot","pose":"idle","size":"large"},{"part":"text","text":"Ready"}]}' }));
+      });
     }
   };
 `;
@@ -31,7 +35,8 @@ function fulfill(route: Route, path: string, query: string): Promise<void> {
     !contentType ||
     ![
       '/remote.html',
-      '/idle.html',
+      '/mascot.css',
+      '/view.css',
       '/lab.css',
       '/remote-app.css',
       '/remote-loader.js',
@@ -124,7 +129,7 @@ export async function checkRemoteHandoff(browser: Browser, output: string): Prom
         await fulfill(route, pathname, search);
       });
       await page.goto(`${origin}/sws/remote.html`);
-      await page.locator('#bar').waitFor();
+      await page.locator('#bar').waitFor({ state: 'attached' });
       const frame = page.frameLocator('#f');
       await go(page, `${testPage}?r=first`);
       const video = frame.locator('video');

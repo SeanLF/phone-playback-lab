@@ -76,8 +76,9 @@ not endorse this project.
 - `www/remote.html`: open once on the phone and tap Start (keeps the screen on); tests load inside it. Open it
   at `/sws/remote.html` to run tests without an iframe too (`frame=0` in a test page's URL; `mise run frameless`).
   Its pill shows the round's progress. It reports its own hash and whether its screen stays on as events.
-- `www/idle.html`: what the phone shows between rounds: the lab's red panda, posed by the round's state
-  (`ui/idle.ts`, `ui/mood.ts`). `mise run mascot` (`tools/mascot-webp.ts`) makes its WebPs in
+- The screen the phone shows between tests (a pill, the lab's red panda posed by the round's state, and one
+  line) is a view the Mac describes (`server/screens.ts`, sent as the control stream's `view` event) and the
+  remote draws (`ui/remote-view.ts`, `ui/view-render.ts`). `mise run mascot` (`tools/mascot-webp.ts`) makes its WebPs in
   `www/brand/redpanda/` from the PNGs in `~/Developer/phone-playback-lab-brand-archive/redpanda-lab`.
 - `www/run/`: the Mac's live view of a round: standings per variant, a metro line of its tests and a
   strip of jump times so far (`ui/run.ts`, `ui/run-view.ts`, `ui/metro.ts`, `ui/strip.ts`, `ui/standings.ts`).

@@ -8,12 +8,16 @@ import { mount, type Placement } from './slots.ts';
 import type * as Sws from './sws.ts';
 
 const FRAME_PENDING_MS = 5000;
+// What the Mac sends a phone to go idle (server/runner.ts).
+const IDLE = '/idle.html';
 
 export interface Host {
   round: () => RoundState | null;
   // Shows the round's progress in the pill; false when there is no round to show.
   progress: () => boolean;
-  status: (state: 'connected' | 'running' | 'done' | 'error', text: string) => void;
+  status: (state: 'connected' | 'running' | 'error', text: string) => void;
+  // The screen between tests (#view) is on (true: the Mac idled the phone) or a test is (false).
+  idle: (on: boolean) => void;
 }
 
 // A go message's page, relative to the site's root (the remote may be at /sws/remote.html).
@@ -39,19 +43,6 @@ export function frames(root: HTMLElement, host: Host) {
   };
   const listen = (f: HTMLIFrameElement, type: string, fn: () => void) =>
     f.addEventListener(type, fn, { signal: life.signal });
-
-  const firstFrame = new Promise<void>((resolve) => {
-    function loaded() {
-      const doc = frame.contentDocument;
-      if (!doc || doc.URL === 'about:blank' || doc.readyState !== 'complete') return;
-      frame.removeEventListener('load', loaded);
-      resolve();
-    }
-    frame.addEventListener('load', loaded, { signal: life.signal });
-    // A failed load (the Mac unreachable) still ends the wait.
-    frame.addEventListener('error', () => resolve(), { once: true, signal: life.signal });
-    loaded();
-  });
 
   // The frames on screen, by slot; slot 0 is always #f. Frames past a layout's size are removed, which
   // unloads their pages and stops their video.
@@ -134,13 +125,16 @@ export function frames(root: HTMLElement, host: Host) {
   // Loads a page into a frame, which stays covered by the black box until it has loaded (or 5 s).
   function load(target: HTMLIFrameElement, page: URL): void {
     clearPending(target);
-    if (page.pathname !== '/idle.html') {
-      target.parentElement?.setAttribute('data-pending', '');
-      pending.set(
-        target,
-        later(() => clearPending(target), FRAME_PENDING_MS),
-      );
+    // The idle page is the Mac's view (ui/remote-view.ts); its frame goes blank, which unloads the test.
+    if (page.pathname === IDLE) {
+      target.src = 'about:blank';
+      return;
     }
+    target.parentElement?.setAttribute('data-pending', '');
+    pending.set(
+      target,
+      later(() => clearPending(target), FRAME_PENDING_MS),
+    );
     target.src = page.href;
   }
 
@@ -155,7 +149,9 @@ export function frames(root: HTMLElement, host: Host) {
       beacon(`refused ${go}: ${how.why}`);
       return;
     }
-    if (!host.progress()) host.status('running', 'Loading test…');
+    const idle = page.pathname === IDLE && at.of === 1;
+    host.idle(idle);
+    if (!idle && !host.progress()) host.status('running', 'Loading test…');
     if (how.kind === 'frameless') {
       void frameless(page, how.module);
       beacon(`go ${go} without an iframe`);
@@ -178,7 +174,6 @@ export function frames(root: HTMLElement, host: Host) {
   });
 
   return {
-    firstFrame,
     show,
     stop() {
       life.abort();

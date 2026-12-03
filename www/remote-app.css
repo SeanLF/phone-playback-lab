@@ -37,7 +37,12 @@ body[data-loading] #bar { display: none; }
   transition: stroke-dasharray 300ms ease-out; }
 #bar[data-progress] #ring { display: block; }
 #bar[data-progress] #dot { display: none; }
-#bar[data-state="done"] .fill { stroke: var(--ok); }
 #bar[data-state="error"] #ring { display: none; }
 #bar[data-state="error"] #dot { display: block; }
 @media (prefers-reduced-motion: reduce) { #ring .fill { transition: none; } }
+/* The screen between tests (ui/remote-view.ts), over the frames while the phone is idle; its own pill stands in for #bar */
+#view { position: fixed; inset: 0; z-index: 1; display: grid; place-items: center; overflow: auto; background: var(--bg);
+  padding: calc(env(safe-area-inset-top, 0px) + 16px) 16px calc(env(safe-area-inset-bottom, 0px) + 16px); }
+#view[hidden], #bar[data-covered] { display: none; }
+#view > .v-stack { margin-top: -4dvh; }
+body[data-loading] #view { visibility: hidden; }

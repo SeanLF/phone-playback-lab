@@ -96,10 +96,8 @@ export default defineConfig([
   // changes the loader's files.
   page({ 'remote-loader': 'ui/remote-loader.ts' }, 'www', {}, [stamp('shell', SHELL_PLACEHOLDER, ['www/remote.html'])]),
   page({ 'remote-app': 'ui/remote-app.ts' }, 'www', {}, [
-    stamp('app', APP_PLACEHOLDER, ['www/remote-app.css', 'www/lab.css']),
+    stamp('app', APP_PLACEHOLDER, ['www/remote-app.css', 'www/lab.css', 'www/mascot.css', 'www/view.css']),
   ]),
-  // its own build, so the code it shares with the remote stays inside each script, not a chunk in www/
-  page({ idle: 'ui/idle.ts' }, 'www'),
   page({ page: 'ui/sws-page.ts' }, 'www/sws'),
   // ui/sws.ts alone, for the remote to import and run without an iframe (ui/slots.ts): a build of its own, so
   // each import of it gets a fresh copy of every module, as a page in an iframe does.

@@ -1,4 +1,4 @@
-// What the idle page's red panda shows about the lab (ui/idle.ts draws it). Pure: no DOM; times are
+// What the idle page's red panda shows about the lab (server/screens.ts sends it to the phone as a view). Pure: no DOM; times are
 // epoch ms. A running round: measuring. Just ended: cheer, or worried when a test had a failure.
 // Ten minutes after the last round ended (or with no round known): idle, blinking. Thirty: asleep.
 import { endedAt } from './pill.ts';

@@ -1,6 +1,6 @@
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
-import { View } from './view.ts';
+import { MAX_VIEW_BYTES, parseView, View } from './view.ts';
 
 const ok = (x: unknown) => v.safeParse(View, x).success;
 
@@ -50,5 +50,24 @@ describe('View', () => {
     expect(ok(table(Array(200).fill(['x'])))).toBe(true);
     expect(ok(table(Array(201).fill(['x'])))).toBe(false);
     expect(ok(table([[Number.POSITIVE_INFINITY]]))).toBe(false);
+  });
+});
+
+describe('parseView', () => {
+  it('accepts a view and returns it', () => {
+    expect(parseView(JSON.stringify({ part: 'text', text: 'Ready' }))).toEqual({
+      ok: true,
+      view: { part: 'text', text: 'Ready' },
+    });
+  });
+  it('refuses what is not JSON, or not a view', () => {
+    expect(parseView('{')).toEqual({ ok: false, why: 'not JSON' });
+    expect(parseView(JSON.stringify({ part: 'dance' }))).toMatchObject({ ok: false });
+  });
+  it('refuses over 64 KB, counted in bytes, before parsing', () => {
+    const text = 'x'.repeat(MAX_VIEW_BYTES);
+    expect(parseView(JSON.stringify({ part: 'text', text }))).toEqual({ ok: false, why: 'over 64 KB' });
+    // 25,000 characters of 3 bytes each are 75,000 bytes; as a string it is not even JSON, so only size refuses it.
+    expect(parseView(`"${'€'.repeat(25_000)}"`)).toEqual({ ok: false, why: 'over 64 KB' });
   });
 });

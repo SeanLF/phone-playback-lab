@@ -5,7 +5,8 @@
 //
 // Each stream is also told the current app hash, as an `app` event (data: the hash): when it opens, and
 // whenever www/build.json's app changes (re-read at each ping, so within pingMs of a build). The remote's
-// loader swaps its app for that version without reloading (ui/remote-loader.ts).
+// loader swaps its app for that version without reloading (ui/remote-loader.ts). A `view` event (the screen
+// shown between tests, server/screens.ts) is sent when a stream opens and whenever the screen changes.
 //
 // Connected means a stream is open and the phone answered within silentMs. A stream's socket stays open
 // when the phone's network vanishes (round base3: its Tailscale tunnel suspended), so every pingMs the Mac
@@ -19,6 +20,7 @@ import { csrf } from 'hono/csrf';
 import { type SSEStreamingApi, streamSSE } from 'hono/streaming';
 import type { LabEvent, Stored } from '../ui/events.ts';
 import type { Go } from '../ui/slots.ts';
+import { MAX_VIEW_BYTES } from '../ui/view.ts';
 
 type Screen = Extract<LabEvent, { type: 'screen' }>['state'];
 
@@ -54,6 +56,8 @@ interface Client {
   socket: Socket | undefined;
   // The app hash this stream was last told.
   told: string | null;
+  // The view (JSON) this stream was last sent.
+  shown: string | null;
 }
 
 // What a phone is sent: a page for one of its slots, or 'reload-remote' to reload the remote itself.
@@ -70,6 +74,8 @@ export interface Phones {
   announce: (to: string, app: string) => Promise<number>;
   // Feeds the phones' own events (screen, remote) into their state.
   observe: (e: Stored) => void;
+  // Sends every stream the screen it shows between tests (a `view` event, ui/view.ts), unless it has it already.
+  showView: (json: string) => Promise<void>;
 }
 
 type Kept = Omit<PhoneState, 'quietMs'>;
@@ -81,6 +87,8 @@ export function phones(
   app: () => string | null = () => null,
   // Whether no round is running.
   idle: () => boolean = () => true,
+  // The screen now, as JSON, sent to each stream when it opens.
+  screen: () => string | null = () => null,
 ): Phones {
   const clients = new Set<Client>();
   const states = new Map<string, Kept>();
@@ -146,6 +154,17 @@ export function phones(
     await write(client, () => client.stream.writeSSE({ event: 'app', data: hash })).catch(() => {});
   }
 
+  // Sends a stream the screen, unless it has that one; one over the cap is never sent.
+  async function showTo(client: Client, json: string | null): Promise<void> {
+    if (json === null || client.shown === json) return;
+    if (Buffer.byteLength(json) > MAX_VIEW_BYTES) {
+      console.error(`view over ${MAX_VIEW_BYTES} bytes not sent`);
+      return;
+    }
+    client.shown = json;
+    await write(client, () => client.stream.writeSSE({ event: 'view', data: json })).catch(() => {});
+  }
+
   const routes = new Hono();
   routes.get('/events', (c) => {
     const ua = /iPhone|Macintosh/.exec(c.req.header('user-agent') ?? '')?.[0] ?? '?';
@@ -156,6 +175,7 @@ export function phones(
         stream,
         socket: (c.env as { incoming?: IncomingMessage } | undefined)?.incoming?.socket,
         told: null,
+        shown: null,
       };
       clients.add(client);
       const s = state(id);
@@ -189,6 +209,7 @@ export function phones(
       // A first line, so the response's headers go now and the remote's EventSource opens.
       await write(client, () => stream.writeln(': open\n')).catch(() => {});
       await tell(client, false);
+      await showTo(client, screen());
       await closed;
     });
   });
@@ -225,6 +246,9 @@ export function phones(
     async announce(to, hash) {
       const sent = [...clients].filter((k) => k.id === to).map((k) => tell(k, true, hash).then(() => k));
       return (await Promise.all(sent)).filter((k) => !k.stream.aborted && !k.stream.closed).length;
+    },
+    async showView(json) {
+      await Promise.all([...clients].map((k) => showTo(k, json)));
     },
     // Only the word of a phone with a stream open counts: a beacon that lands after its stream closed
     // (the 'hidden' sent as the screen locks) must not stand for it once it reconnects. It is an answer.

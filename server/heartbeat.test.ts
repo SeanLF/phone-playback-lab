@@ -90,7 +90,8 @@ describe('a phone that goes silent', () => {
     const old = await l.unreadPhone();
     const live = await l.phone();
     expect(await l.ctl.phone.reload({})).toEqual({ sent: 1 });
-    // The stream's first line, and the app announcement.
+    // The stream's first line, the app announcement and the screen.
+    await old.read();
     await old.read();
     await old.read();
     // The write was still pending on the unread stream when the reload call returned.

@@ -11,7 +11,8 @@ import type { Browser, Page } from 'playwright';
 const origin = 'http://swap.test';
 const FILES: Record<string, string> = {
   '/remote.html': 'text/html',
-  '/idle.html': 'text/html',
+  '/mascot.css': 'text/css',
+  '/view.css': 'text/css',
   '/lab.css': 'text/css',
   '/remote-app.css': 'text/css',
   '/remote-loader.js': 'text/javascript',
@@ -69,7 +70,11 @@ const init = `
       this.url = url;
       this.closed = false;
       swap.sources.push(this);
-      queueMicrotask(() => this.dispatchEvent(new Event('open')));
+      queueMicrotask(() => {
+        this.dispatchEvent(new Event('open'));
+        // The Mac's first view, as the control stream sends it on connect (server/screens.ts).
+        if (url.startsWith('/ctl/')) this.dispatchEvent(Object.assign(new Event('view'), { data: '{"part":"stack","children":[{"part":"pill","state":"ready","text":"Ready"},{"part":"mascot","pose":"idle","size":"large"},{"part":"text","text":"Ready"}]}' }));
+      });
     }
     close() { this.closed = true; }
   };
@@ -102,7 +107,7 @@ async function checkRetry(browser: Browser, app: string): Promise<void> {
     await page.addInitScript(init);
     await serve(page, app, requested, 1);
     await page.goto(`${origin}/remote.html`);
-    await page.locator('#bar').waitFor({ timeout: 8000 });
+    await page.locator('#bar').waitFor({ state: 'attached', timeout: 8000 });
     assert.equal(requested.length, 2, 'the loader tried again, once');
     assert.equal(new Set(requested).size, 2, 'each attempt has its own URL');
     assert.equal(await page.locator('#app > p').count(), 0, 'the failure message went away');
@@ -119,7 +124,7 @@ export async function checkRemoteSwap(browser: Browser): Promise<void> {
     await page.addInitScript(init);
     await serve(page, built.app, requested);
     await page.goto(`${origin}/remote.html`);
-    await page.locator('#bar').waitFor();
+    await page.locator('#bar').waitFor({ state: 'attached' });
     await page.locator('body[data-loading]').waitFor({ state: 'detached' });
     // The app's own timers (a frame's title after 1.5 s) run out.
     await page.waitForTimeout(2000);

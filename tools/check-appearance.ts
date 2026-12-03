@@ -8,6 +8,7 @@ import { PNG } from 'pngjs';
 import { checkMascots } from './check-mascots.ts';
 import { checkRemoteHandoff } from './check-remote-handoff.ts';
 import { checkRemoteSwap } from './check-remote-swap.ts';
+import { checkRemoteViews } from './check-remote-views.ts';
 import { checkTestPage } from './check-test-page.ts';
 
 // Ask the OS for `count` free ports at once, so the ports handed out are all distinct. Parallel worktrees
@@ -37,7 +38,7 @@ if ([port, ctlPort].some((value) => value === 47099 || value === 47100)) {
   throw new Error('47099 and 47100 are the live lab: pick other ports.');
 }
 const origin = `http://127.0.0.1:${port}`;
-const paths = ['/remote.html', '/idle.html', '/run/', '/compare/', '/sws/', '/swhold/', '/stats-demo/', '/views/'];
+const paths = ['/remote.html', '/run/', '/compare/', '/sws/', '/swhold/', '/stats-demo/', '/views/'];
 const backgrounds = { light: '242,242,247', dark: '18,18,20' };
 type Scheme = keyof typeof backgrounds;
 const chrome = process.argv.includes('--chrome');
@@ -91,7 +92,7 @@ async function fresh(page: Page, path: string, scheme: Scheme, name: string): Pr
   }
   if (path === '/views/') await page.locator('.v-table').waitFor();
   if (path === '/remote.html') {
-    await page.locator('#bar').waitFor();
+    await page.locator('#view .v-text').waitFor();
     await page.locator('#f').waitFor();
   }
   return background(await capture(page, `${name}-fresh-${scheme}`));
@@ -153,23 +154,18 @@ async function hold(page: Page, path: string) {
   return { requested: requested.promise, release: gate.send };
 }
 
-// The Mac never answers the frame: past the cap the skeleton must give way, so Start and the pill show.
-async function checkStuckFrame(browser: Browser): Promise<void> {
+// The Mac never answers the control stream (no view comes): past the cap the skeleton must give way, so Start shows.
+async function checkStuckStream(browser: Browser): Promise<void> {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
-  await page.route('**/idle.html', () => new Promise(() => {}));
+  await page.route('**/ctl/events*', () => new Promise(() => {}));
   await page.goto(`${origin}/remote.html`, { waitUntil: 'commit' });
   const loading = page.locator('body[data-loading]');
   await loading.waitFor({ state: 'detached', timeout: 8000 }).catch(() => {});
-  check((await loading.count()) === 0, 'stuck frame: skeleton never gave way');
+  check((await loading.count()) === 0, 'stuck stream: skeleton never gave way');
   await page.close();
 }
 
-async function checkReload(
-  browser: Browser,
-  viewport: (typeof viewports)[number],
-  scheme: Scheme,
-  first: 'frame' | 'state',
-): Promise<void> {
+async function checkReload(browser: Browser, viewport: (typeof viewports)[number], scheme: Scheme): Promise<void> {
   const page = await browser.newPage({ viewport, colorScheme: scheme, reducedMotion: 'reduce' });
   await page.goto(`${origin}/remote.html`);
   // Make the Start fallback deterministic and let the test decide when its result is known.
@@ -181,9 +177,8 @@ async function checkReload(
       }) },
     });`,
   });
-  const idle = await hold(page, '**/idle.html');
   const script = await hold(page, '**/remote-loader.js');
-  const name = `reload-${scheme}-${viewport.width}-${first}-first`;
+  const name = `reload-${scheme}-${viewport.width}`;
   const bar = page.locator('#bar');
   const placeholder = page.locator('#loading .sk');
   const start = page.getByRole('button', { name: 'Start' });
@@ -222,21 +217,13 @@ async function checkReload(
     script.release();
     await page.locator('html[data-check-wake-pending]').waitFor({ state: 'attached' });
     const releaseWake = () => page.evaluate("document.dispatchEvent(new Event('appearance:release-wake'))");
-    if (first === 'frame') {
-      idle.release();
-      await page.waitForLoadState('load');
-      await sample('03-frame-loaded', true);
-      await releaseWake();
-    } else {
-      await releaseWake();
-      await sample('03-state-known', true);
-      idle.release();
-      await page.waitForLoadState('load');
-    }
+    // The Mac's first view arrives on the stream while the wake lock is still pending: the skeleton stays.
+    await page.locator('#view .v-text').waitFor({ state: 'attached' });
+    await sample('03-view-loaded', true);
+    await releaseWake();
     await start.waitFor();
     await sample('04-start', false);
   } finally {
-    idle.release();
     script.release();
     await page.close();
   }
@@ -280,13 +267,14 @@ try {
     );
     for (const viewport of viewports) {
       await checkSwitch(browser, viewport);
-      await checkReload(browser, viewport, 'dark', viewport.width === 390 ? 'frame' : 'state');
-      await checkReload(browser, viewport, 'light', viewport.width === 390 ? 'state' : 'frame');
+      await checkReload(browser, viewport, 'dark');
+      await checkReload(browser, viewport, 'light');
     }
-    await checkStuckFrame(browser);
+    await checkStuckStream(browser);
     await checkTestPage(browser, join(output, 'test-page'));
     await checkRemoteHandoff(browser, join(output, 'handoff'));
     await checkRemoteSwap(browser);
+    await checkRemoteViews(browser);
   } finally {
     await browser.close();
   }
