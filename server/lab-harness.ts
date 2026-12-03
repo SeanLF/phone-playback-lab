@@ -5,7 +5,7 @@
 import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import type { Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import type { AddressInfo, Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { serve } from '@hono/node-server';
@@ -48,6 +48,9 @@ export async function start(o: Partial<LabOptions> & { stamp?: Stamp | null } = 
     www,
   });
   const server = serve({ fetch: app.fetch, port: 0, hostname: '127.0.0.1' }) as Server;
+  // The server's end of every connection by the client's port, to see which it has closed.
+  const sockets = new Map<number, Socket>();
+  server.on('connection', (s: Socket) => sockets.set(s.remotePort ?? 0, s));
   await once(server, 'listening');
   const port = (server.address() as AddressInfo).port;
   stops.push(() => {
@@ -79,7 +82,7 @@ export async function start(o: Partial<LabOptions> & { stamp?: Stamp | null } = 
     const events = readStored(readFileSync(join(dir, 'runs', `${name}.jsonl`), 'utf8'));
     return { events, round: events.reduce(reduce, null) };
   };
-  return { dir, www, url, ctl, link, phone, unreadPhone, results };
+  return { dir, www, url, ctl, link, phone, unreadPhone, results, sockets };
 }
 
 export type Lab = Awaited<ReturnType<typeof start>>;

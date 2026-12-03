@@ -8,6 +8,8 @@
 // sends each stream a `ping` event, and the remote answers with a beacon to POST /alive; its screen and
 // remote events count as answers too. A phone silent for silentMs is not connected (a 'silent' connection
 // event) until it answers again ('open').
+import type { IncomingMessage } from 'node:http';
+import type { Socket } from 'node:net';
 import { Hono } from 'hono';
 import { csrf } from 'hono/csrf';
 import { type SSEStreamingApi, streamSSE } from 'hono/streaming';
@@ -42,6 +44,8 @@ const WRITE_TIMEOUT_MS = 2000;
 interface Client {
   id: string;
   stream: SSEStreamingApi;
+  // The request's socket under the Node server (absent for app.request in tests).
+  socket: Socket | undefined;
 }
 
 // What a phone is sent: a page for one of its slots, or 'reload-remote' to reload the remote itself.
@@ -94,7 +98,7 @@ export function phones(record: (e: LabEvent) => void, beat: Heartbeat = HEARTBEA
     record({ type: 'connection', phone: id, state: 'silent' });
   };
 
-  async function write({ stream }: Client, send: () => Promise<unknown>): Promise<void> {
+  async function write({ stream, socket }: Client, send: () => Promise<unknown>): Promise<void> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       await Promise.race([
@@ -106,7 +110,11 @@ export function phones(record: (e: LabEvent) => void, beat: Heartbeat = HEARTBEA
       // Hono's writer also resolves when cancellation unblocks a write.
       if (stream.aborted || stream.closed) throw new Error('Control stream closed.');
     } catch (e) {
+      // abort() only flags the stream; the response stays open behind the blocked write, and the phone's
+      // EventSource would never see a close. A plain destroy() still delivers the queued backlog before its
+      // FIN, which a slow phone reads only after it drains; an RST reaches it at once, so it reconnects.
       stream.abort();
+      socket?.resetAndDestroy();
       throw e;
     } finally {
       clearTimeout(timer);
@@ -118,7 +126,11 @@ export function phones(record: (e: LabEvent) => void, beat: Heartbeat = HEARTBEA
     const ua = /iPhone|Macintosh/.exec(c.req.header('user-agent') ?? '')?.[0] ?? '?';
     const id = c.req.query('id') ?? (ua === 'iPhone' ? 'phone' : 'mac');
     return streamSSE(c, async (stream) => {
-      const client: Client = { id, stream };
+      const client: Client = {
+        id,
+        stream,
+        socket: (c.env as { incoming?: IncomingMessage } | undefined)?.incoming?.socket,
+      };
       clients.add(client);
       const s = state(id);
       Object.assign(s, { ua, since: new Date().toISOString().slice(11, 19) });

@@ -1,6 +1,8 @@
 // A phone whose network vanishes without closing its stream (#37: round base3, its Tailscale tunnel
 // suspended): the Mac pings, hears nothing, and stops calling it connected. The fake remote keeps its
 // stream open and goes silent; the lab pings every 100 ms and gives up after 500 ms.
+import { once } from 'node:events';
+import { connect } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { OLD_SHELL, round, start, status, stopAll, until } from './lab-harness.ts';
 
@@ -96,6 +98,46 @@ describe('a phone that goes silent', () => {
       (messages) => messages.some(({ go }) => go === 'reload-remote'),
     );
   });
+
+  it('closes the socket of a stream whose write stays blocked, so the phone reconnects', async () => {
+    const l = await start({ ...quick, pingMs: 60_000, silentMs: 60_000 });
+    const { port } = new URL(l.url);
+    // A peer that reads, but far too slowly: one chunk every 200 ms, so its buffers fill and stay full.
+    const peer = connect({ host: '127.0.0.1', port: Number(port) });
+    peer.on('error', () => {});
+    peer.write('GET /ctl/events?id=phone HTTP/1.1\r\nhost: x\r\naccept: text/event-stream\r\n\r\n');
+    peer.on('data', () => {
+      peer.pause();
+      setTimeout(() => peer.resume(), 200);
+    });
+    await once(peer, 'connect');
+    try {
+      await until(
+        () => l.ctl.phone.status(),
+        ([p]) => p?.connected === true,
+      );
+      // Fill the socket buffers until a write stalls: that call returns after the 2 s write timeout.
+      let stalledAt = 0;
+      const go = async () => {
+        const t = Date.now();
+        await l.ctl.phone.go({ url: `sws/index.html?pad=${'x'.repeat(400)}` });
+        if (Date.now() - t > 1000) stalledAt ||= t;
+      };
+      for (let i = 0; i < 20_000 && !stalledAt; i++) await Promise.all(Array.from({ length: 20 }, go));
+      expect(stalledAt).toBeGreaterThan(0);
+      // The write timed out at 2 s; the server's socket must close right behind it. (The peer itself sees the
+      // reset only as it drains its backlog, at its own pace.)
+      const mine = l.sockets.get(peer.localPort ?? 0);
+      if (!mine) throw new Error('the server never saw the peer');
+      if (!mine.destroyed) await once(mine, 'close');
+      expect(Date.now() - stalledAt).toBeLessThan(2500);
+    } finally {
+      peer.destroy();
+    }
+    // The phone's EventSource reconnects.
+    await l.phone();
+    expect(await l.ctl.phone.status()).toMatchObject([{ id: 'phone', connected: true }]);
+  }, 30_000);
 
   it('mid-round, cuts its test short at once, pauses the round, and re-runs the test once it answers', async () => {
     // A page timeout far past the test's own timeout: the round must not wait it out.
