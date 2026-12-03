@@ -41,7 +41,8 @@ async function checkPose(page: Page, pose: string, status: string, shot: string,
     await page.goto(url, { waitUntil: 'domcontentloaded' });
     await image.waitFor({ state: 'attached', timeout: 3500 });
     assert.equal(await page.locator('main img.mascot').count(), 1, shot);
-    const label = page.getByText(status, { exact: true });
+    // The run page's status line says more than its first words.
+    const label = page.getByText(status).first();
     await label.waitFor({ timeout: 3500 });
     await label.scrollIntoViewIfNeeded();
     assert.equal(
@@ -83,7 +84,7 @@ export async function checkMascots(browser: Browser, variants: Variant[], output
   const emptyBank: Bank = { rounds: [], pools: [], findings: [] };
   try {
     // Serve the real built pages but keep the fake rounds' logs and comparison data in the harness.
-    for (const path of ['brand', 'lab.css', 'mascot.css', 'run', 'results', 'compare']) {
+    for (const path of ['brand', 'lab.css', 'view.css', 'mascot.css', 'run', 'results', 'compare']) {
       symlinkSync(resolve('www', path), join(lab.www, path));
     }
     const pages = await Promise.all(
@@ -130,7 +131,7 @@ export async function checkMascots(browser: Browser, variants: Variant[], output
     await show('run-done', 'cheer', 'Round done', '/run/');
     await startRound('appearance-failed', ['fail']);
     await until(status, (s) => s.last?.name === 'appearance-failed');
-    await show('run-failed', 'worried', '1 failed', '/run/');
+    await show('run-failed', 'worried', 'Round done', '/run/');
   } finally {
     await Promise.all(open.map((page) => page.close()));
     stopAll();

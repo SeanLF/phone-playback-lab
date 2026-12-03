@@ -54,9 +54,52 @@ export const catalog = defineCatalog(schema, {
       }),
       description: 'A table; a column holding numbers is right-aligned',
     },
+    Columns: {
+      props: z.object({ min: z.enum(['sm', 'md', 'lg']) }),
+      slots: ['default'],
+      description: 'Parts side by side while each has at least `min` of room, stacked when the screen is narrower',
+    },
+    List: {
+      props: z.object({ label: Text }),
+      slots: ['default'],
+      description: 'A list of ListItems; its label names it for screen readers',
+    },
+    ListItem: {
+      props: z.object({
+        label: Text,
+        value: Text.nullable(),
+        state: z.enum(['done', 'running', 'waiting', 'failed']),
+        note: Text.nullable(),
+      }),
+      slots: ['default'],
+      description:
+        'One row: a label, its value on the right, a state dot (running is marked as the current row), an optional note below and nested rows in the slot',
+    },
+    // Dots of numbers on one line (jump times), the median drawn across. `max` is the axis end, so charts can share a scale.
+    Chart: {
+      props: z.object({
+        caption: Text,
+        unit: z.enum(['ms']),
+        values: z.array(z.number().finite()).max(500),
+        median: z.number().finite().nullable(),
+        max: z.number().finite().positive(),
+      }),
+      description: 'A strip chart: one dot per value along a shared axis, the median marked',
+    },
+    // Only paths on this lab's own server: no scheme, no other host.
+    Link: {
+      props: z.object({
+        text: Text,
+        href: z
+          .string()
+          .regex(/^\/[^/\\]/)
+          .max(300),
+      }),
+      description: 'A link to another page of the lab',
+    },
     // The red panda (/brand/redpanda/), posed by the round's state.
     Mascot: {
-      props: z.object({ pose: z.enum(POSES), size: z.enum(['large', 'small']) }),
+      props: z.object({ pose: z.enum(POSES), size: z.enum(['large', 'small', 'tiny']) }),
       description: 'The lab mascot, a red panda, in a pose that shows how the round is going',
     },
   },

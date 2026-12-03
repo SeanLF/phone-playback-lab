@@ -9,121 +9,13 @@
 <link rel="apple-touch-icon" href="/brand/redpanda/apple-touch-icon-180.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="stylesheet" href="/lab.css">
-<link rel="stylesheet" href="/mascot.css">
+<link rel="stylesheet" href="/view.css">
 <title>Live run</title>
 <style>
-  :root {
-    --line: light-dark(#257de0, #338ced);
-    --line-width: 2px;
-    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  }
+  :root { --ease-out: cubic-bezier(0.23, 1, 0.32, 1); }
   body { padding-top: calc(env(safe-area-inset-top, 0px) + 24px); }
   main { max-width: 1120px; margin: 0 auto; transition: opacity 200ms ease; }
   main.stale { opacity: 0.6; }
-  .head h1 { margin: 0; font-size: 24px; letter-spacing: -0.01em; overflow-wrap: anywhere; }
-  .round-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; }
-  .meta { color: var(--muted); margin: 4px 0 0; font-size: 13px; font-variant-numeric: tabular-nums; }
-  .go { display: inline-block; margin-top: 12px; color: var(--line); font-weight: 600; text-decoration: none; }
-  .go::after { content: " ›"; }
-  main > .mascot-empty + .go { display: table; margin: 0 auto; }
-  @media (hover: hover) and (pointer: fine) { .go:hover { text-decoration: underline; } }
-  .bad { color: var(--bad); fill: var(--bad); }
-  .muted { color: var(--muted); fill: var(--muted); }
-  code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; }
-
-  /* Round progress: a hairline track that fills left to right (transform only). */
-  .head .bar { height: var(--line-width); margin-top: 12px; border-radius: 999px; background: var(--seg); overflow: hidden; }
-  .head .bar i { display: block; height: 100%; background: var(--line); transform-origin: left; transition: transform 400ms var(--ease-out); }
-  .head .bar.ended i { background: var(--ok); }
-
-  .card { background: var(--card); border-radius: 12px; margin-top: 14px; overflow: hidden; }
-  .card > h2 { margin: 12px 16px 2px; }
-
-  /* Fixed columns and leading edges keep results in place as their text gets wider. */
-  .standings .results { background: transparent; border-radius: 0; table-layout: fixed; font-variant-numeric: tabular-nums; }
-  .standings .results th, .standings .results td { padding: 9px 16px; font-size: 14px; }
-  .standings thead th { font-weight: 400; color: var(--muted); font-size: 12px; padding-top: 6px; padding-bottom: 6px; }
-  .standings .results td { text-align: left; }
-  .standings tbody th { font-weight: 600; overflow-wrap: anywhere; }
-  .standings thead th:not(:first-child) { box-sizing: border-box; width: 13%; }
-  .standings td.bad { color: var(--bad); }
-  .standings td.muted { color: var(--muted); font-weight: 400; }
-  .tag { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 999px; vertical-align: 1px;
-    font-size: 11px; font-weight: 600; color: var(--fg); background: var(--seg); visibility: hidden; }
-  .tag[data-fastest] { visibility: visible; }
-
-  /* Line beside the strip on wide screens; the strip folds below it on narrow ones. */
-  .split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 14px; align-items: start; }
-  @media (min-width: 980px) {
-    .split { grid-template-columns: minmax(0, 11fr) minmax(0, 9fr); }
-    .jumps { position: sticky; top: 14px; }
-  }
-
-  .metro { display: block; font: 13px -apple-system, system-ui, sans-serif; overflow: visible; }
-  .num { text-anchor: end; font-variant-numeric: tabular-nums; fill: var(--fg); font-weight: 600; }
-  .num.live { fill: var(--line); font-weight: 500; }
-  .num.bad { fill: var(--bad); font-weight: 500; }
-  .num.slow { fill: var(--muted); font-weight: 400; font-size: 12px; }
-  /* The fill draws a dash over the grey track (ui/line-fill.ts). Use a softer colour during
-     measurement so the stroke stays opaque over the track in every visible state. */
-  .link, .fill { fill: none; stroke-width: var(--line-width); stroke-linecap: round; }
-  .link { stroke: var(--sep); }
-  .fill { stroke: var(--line); opacity: 0; }
-  .fill.creep { stroke: color-mix(in srgb, var(--line) 65%, var(--card)); }
-  .fill.stopped { stroke: var(--bad); }
-  .hit { fill: transparent; }
-  [data-id] { cursor: default; outline: none; }
-  .station { cursor: pointer; }
-  @media (hover: hover) and (pointer: fine) { [data-id]:hover .hit { fill: light-dark(rgb(0 0 0 / 0.035), rgb(255 255 255 / 0.05)); } }
-  [data-id]:focus-visible .hit { fill: light-dark(rgb(0 0 0 / 0.05), rgb(255 255 255 / 0.07)); }
-  .dot, .active-ring { fill: var(--card); stroke: var(--line); stroke-width: var(--line-width); }
-  .station.waiting .dot, .stop.pending .dot { stroke: var(--sep); }
-  .station.done .dot, .station.failed .dot, .station.running .dot, .stop.made .dot { fill: var(--line); }
-  .stop.failed .dot { fill: var(--bad); stroke: var(--bad); }
-  .name { fill: var(--fg); font-weight: 600; font-size: 14px; }
-  .station.waiting .name { fill: var(--muted); font-weight: 400; }
-  .sub { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-  .stop-name { fill: var(--fg); font-size: 13px; }
-  .stop.pending .stop-name { fill: var(--muted); }
-  .pulse { fill: var(--line); transform-box: fill-box; transform-origin: center; animation: pulse 1.6s ease-out infinite; }
-  @keyframes pulse { from { opacity: 0.45; scale: 1; } to { opacity: 0; scale: 2.6; } }
-  /* Narrow: step values share the right edge. Station rows keep name, jump and failed. */
-  @media (max-width: 560px) {
-    .c-first:not(.stop-val) { display: none; }
-    .c-first.stop-val { translate: 170px; }
-    .c-jump.stop-val { translate: 80px; }
-    .standings th:nth-child(3), .standings td:nth-child(3), .standings th:nth-child(5), .standings td:nth-child(5) { display: none; }
-    .standings .results th, .standings .results td { padding-left: 8px; padding-right: 8px; }
-    .standings thead th:nth-child(2) { width: 5em; }
-    .standings thead th:nth-child(4) { width: 7.5em; }
-    .standings thead th:nth-child(6) { width: 4.5em; }
-  }
-
-  .strip { display: block; overflow: visible; font: 12px -apple-system, system-ui, sans-serif; }
-  .jumps .strip { margin: 6px 22px 12px 16px; width: calc(100% - 38px); }
-  .strip .label { fill: var(--fg); font-size: 13px; }
-  .strip .grid { stroke: var(--sep); }
-  .strip .tick { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
-  .strip .mark { fill: var(--line); fill-opacity: 0.75; stroke: var(--card); stroke-width: 1; }
-  .strip .median { stroke: var(--fg); stroke-width: 2; }
-  @media (hover: hover) and (pointer: fine) { .sdot:hover .mark { fill-opacity: 1; } }
-  /* The dot a hovered standings value comes from. */
-  .sdot.hl .mark { fill-opacity: 1; stroke: var(--fg); stroke-width: 2; }
-  .empty { margin: 4px 16px 16px; color: var(--muted); font-size: 13px; }
-
-  /* Connecting: grey shapes of the page, revealed after 200 ms so a fast connect never flashes. */
-  .skeleton { opacity: 0; animation: reveal 1ms linear 200ms forwards; }
-  @keyframes reveal { to { opacity: 1; } }
-  .skeleton .sk { display: block; width: auto; height: 12px; }
-  .skeleton .head .sk:first-child { height: 24px; border-radius: 8px; }
-  .skeleton .meta .sk { margin-top: 8px; }
-  .sk-row { display: flex; gap: 10%; padding: 12px 16px; }
-  .sk-row .sk:first-child { margin-right: auto; }
-  .sk-metro { list-style: none; margin: 0; padding: 18px 16px 10px 13px; position: relative; }
-  .sk-metro::before { content: ""; position: absolute; left: 20px; top: 26px; bottom: 26px;
-    width: var(--line-width); translate: -50% 0; background: var(--seg); }
-  .sk-metro li { display: flex; align-items: center; gap: 33px; height: 46px; position: relative; }
-  .sk-metro b { width: 14px; height: 14px; border-radius: 50%; background: var(--seg); flex: none; }
 
   #pill {
     position: fixed; z-index: 3; top: calc(env(safe-area-inset-top, 0px) + 12px); left: 50%; translate: -50% 0;
@@ -138,23 +30,9 @@
   #pill[hidden] { display: none; }
   #pill i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); animation: breathe 0.8s ease-in-out infinite alternate; }
 
-  @media (prefers-reduced-motion: reduce) {
-    /* The measured stop keeps a still ring instead of a pulse. */
-    .pulse { animation: none; opacity: 0.3; scale: 2; }
-    .sk, #pill i { animation: none; }
-    .head .bar i { transition: none; }
-  }
+  @media (prefers-reduced-motion: reduce) { #pill i { animation: none; } }
   @media (prefers-reduced-transparency: reduce) { #pill { background: var(--card); backdrop-filter: none; -webkit-backdrop-filter: none; } }
-
-  #tip {
-    position: absolute; z-index: 2; max-width: 320px; padding: 8px 11px; border-radius: 10px; pointer-events: none;
-    background: var(--card); color: var(--fg); font-size: 12px; line-height: 1.45; font-variant-numeric: tabular-nums;
-    box-shadow: 0 0 0 0.5px var(--sep), 0 4px 16px rgb(0 0 0 / 0.14); opacity: 0; transition: opacity 120ms;
-  }
-  #tip[data-on] { opacity: 1; }
-  #tip .muted { overflow-wrap: anywhere; }
 </style>
 <div id="pill" role="status" hidden><i></i>Reconnecting…</div>
 <main aria-live="off"></main>
-<div id="tip" role="tooltip"></div>
 <script type="module" src="run.js"></script>

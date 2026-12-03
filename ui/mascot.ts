@@ -14,7 +14,7 @@ export function mascotImage(pose: Pose, size: number) {
   };
 }
 
-export function mascot(pose: Pose, size: number, loading: 'eager' | 'lazy' = 'eager') {
+function mascot(pose: Pose, size: number, loading: 'eager' | 'lazy' = 'eager') {
   const i = mascotImage(pose, size);
   return html`<img class="mascot" src=${i.src} srcset=${i.srcSet} sizes=${i.sizes} width=${i.width} height=${i.height}
     decoding="async" loading=${loading} alt="" aria-hidden="true">`;

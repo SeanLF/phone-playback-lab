@@ -2,7 +2,9 @@
 // shadcn CLI, on Base UI), styled by Tailwind: tailwind.css, built into www/view.css by rolldown.config.ts.
 import type { Spec } from '@json-render/core';
 import { defineRegistry, JSONUIProvider, Renderer } from '@json-render/react';
+import { JumpChart } from './components/jump-chart.tsx';
 import { Badge } from './components/ui/badge.tsx';
+import { buttonVariants } from './components/ui/button.tsx';
 import { Card, CardContent, CardHeader, CardTitle } from './components/ui/card.tsx';
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from './components/ui/table.tsx';
 import { cn } from './lib/utils.ts';
@@ -17,6 +19,15 @@ const DOT = {
   done: 'bg-status-ok',
   failed: 'bg-status-bad',
   offline: 'bg-muted-foreground',
+} as const;
+
+const MIN = { sm: '14rem', md: '20rem', lg: '26rem' } as const;
+const SIZE = { large: 240, small: 96, tiny: 56 } as const;
+const ITEM_DOT = {
+  done: 'bg-status-ok',
+  running: 'bg-status-run animate-pulse',
+  waiting: 'bg-border',
+  failed: 'bg-status-bad',
 } as const;
 
 const { registry } = defineRegistry(catalog, {
@@ -65,14 +76,14 @@ const { registry } = defineRegistry(catalog, {
       );
       const align = (i: number) => (numeric.has(i) ? 'text-right tabular-nums' : '');
       return (
-        <Table>
+        <Table className="text-xs sm:text-sm [&_td]:px-1.5 [&_th]:px-1.5 sm:[&_td]:px-2 sm:[&_th]:px-2">
           <TableCaption className="sr-only">{props.caption}</TableCaption>
           {props.columns.length > 0 && (
             <TableHeader>
               <TableRow>
                 {props.columns.map((c, i) => (
                   // biome-ignore lint/suspicious/noArrayIndexKey: columns have no identity beyond their place
-                  <TableHead key={i} className={cn('text-muted-foreground', align(i))}>
+                  <TableHead key={i} className={cn('h-auto whitespace-normal py-2 text-muted-foreground', align(i))}>
                     {c}
                   </TableHead>
                 ))}
@@ -84,8 +95,15 @@ const { registry } = defineRegistry(catalog, {
               // biome-ignore lint/suspicious/noArrayIndexKey: rows have no identity beyond their place
               <TableRow key={r}>
                 {row.map((cell, i) => (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: cells have no identity beyond their place
-                  <TableCell key={i} className={cn(align(i), numeric.has(i) && 'font-semibold')}>
+                  <TableCell
+                    // biome-ignore lint/suspicious/noArrayIndexKey: cells have no identity beyond their place
+                    key={i}
+                    className={cn(
+                      numeric.has(i) ? 'whitespace-nowrap' : 'whitespace-normal break-words',
+                      align(i),
+                      numeric.has(i) && 'font-semibold',
+                    )}
+                  >
                     {typeof cell === 'number' ? cell.toLocaleString('en-US') : cell}
                   </TableCell>
                 ))}
@@ -95,12 +113,57 @@ const { registry } = defineRegistry(catalog, {
         </Table>
       );
     },
+    Columns: ({ props, children }) => (
+      <div
+        className="grid gap-3"
+        style={{ gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${MIN[props.min]}), 1fr))` }}
+      >
+        {children}
+      </div>
+    ),
+    List: ({ props, children }) => (
+      <ul aria-label={props.label} className="m-0 flex list-none flex-col gap-1 p-0">
+        {children}
+      </ul>
+    ),
+    ListItem: ({ props, children }) => (
+      <li aria-current={props.state === 'running' ? 'step' : undefined} className="flex flex-col gap-1">
+        <div className={cn('flex items-baseline gap-2 text-sm', props.state === 'waiting' && 'text-muted-foreground')}>
+          <i className={cn('size-2 shrink-0 translate-y-px self-center rounded-full', ITEM_DOT[props.state])} />
+          <span className={cn('min-w-0 flex-1', props.state === 'running' && 'font-semibold')}>{props.label}</span>
+          {props.value && (
+            <span
+              className={cn('w-44 shrink-0 text-right tabular-nums', props.state === 'failed' && 'text-status-bad')}
+            >
+              {props.value}
+            </span>
+          )}
+        </div>
+        {props.note && <p className="m-0 pl-4 text-xs text-status-bad">{props.note}</p>}
+        {children && <ul className="m-0 flex list-none flex-col gap-1 p-0 pl-4">{children}</ul>}
+      </li>
+    ),
+    Chart: ({ props }) =>
+      props.values.length ? (
+        <figure className="m-0">
+          <figcaption className="text-xs text-muted-foreground">{props.caption}</figcaption>
+          <JumpChart values={props.values} median={props.median} max={props.max} caption={props.caption} />
+        </figure>
+      ) : (
+        // The chart's height, so the first jump moves nothing.
+        <p className="m-0 flex h-[8.75rem] items-center text-xs text-muted-foreground">{props.caption}: none yet</p>
+      ),
+    Link: ({ props }) => (
+      <a href={props.href} className={buttonVariants({ variant: 'link' })}>
+        {props.text}
+      </a>
+    ),
     Mascot: ({ props }) => {
-      const px = props.size === 'large' ? 240 : 96;
+      const px = SIZE[props.size];
       return (
         <img
           {...mascotImage(props.pose, px)}
-          className="block h-auto max-w-full"
+          className="mascot block h-auto max-w-full"
           decoding="async"
           alt=""
           aria-hidden="true"
