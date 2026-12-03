@@ -1,0 +1,33 @@
+{
+  "round": "chain-dsk1",
+  "label": "Desktop WebKit, bad link (sim): jump timing from one running chain vs per-jump request",
+  "started": "2026-12-03T02:56:49.943Z",
+  "link": "sim",
+  "sim": {
+    "delayMs": 300,
+    "jitterMs": 150,
+    "slowPct": 0,
+    "bwKbps": 15000
+  },
+  "variants": [
+    {
+      "page": "sws/index.html?seg=2&exact=1&tail=exact&index=early",
+      "arm": "sws2xte",
+      "label": "Safari, exact ranges, small index read, index early"
+    },
+    {
+      "page": "sws/index.html?seg=2&exact=1&tail=exact&index=early&chain=1",
+      "arm": "sws2xte",
+      "label": "Safari, exact ranges, small index read, index early, chain=1"
+    }
+  ],
+  "commit": "0cc50bdc56ba9ee133f19c9749d51ee7a469f03d",
+  "device": "desktop-webkit",
+  "media": [
+    {
+      "file": "media/long-h264-eac3.mkv",
+      "sha256": "f148d469083c25cabd514163d6c7aabd6413a6e1021bb5fa0c4d23ee74e6b965",
+      "matchesManifest": false
+    }
+  ]
+}
