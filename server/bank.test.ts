@@ -54,6 +54,8 @@ describe('a round on the fake remote', () => {
       round: 'r1',
       link: 'sim',
       sim: { delayMs: 300, jitterMs: 150, slowPct: 0, bwKbps: 15_000 },
+      // The harness's phone is on the Mac's Wi-Fi (server/lab-harness.ts).
+      path: 'wifi',
       commit: HEAD,
       // The fake remote is no iPhone.
       device: 'other',

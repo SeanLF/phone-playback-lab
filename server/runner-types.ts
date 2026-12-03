@@ -6,6 +6,7 @@ import type { Recorded } from './bank.ts';
 import type { Stamp } from './build-stamp.ts';
 import type { Events } from './events.ts';
 import type { Link } from './files.ts';
+import type { PhoneLink } from './phone-link.ts';
 import type { Phones } from './phones.ts';
 import type { Slots } from './schedule.ts';
 
@@ -15,6 +16,8 @@ export interface Spec {
   pages: { page: string; label: string }[];
   // The simulated bad link (set for the round, then cleared), or the real link the phone is on.
   link: LinkKind;
+  // The network the phone was measured on when the round started; absent for a desktop round.
+  path?: Exclude<PhoneLink, 'unknown'>;
   concurrency: number;
   staggerMs: number;
   to: string;
@@ -42,6 +45,8 @@ export interface RunnerDeps {
   built: () => Stamp | null;
   // Whether the page sources have uncommitted changes (git), asked at round.start only.
   uncommitted: () => boolean;
+  // The network the phone reaches the Mac over now (server/phone-link.ts), asked at round.start only.
+  phonePath: () => PhoneLink;
   // Writes the round's results; returns its summary per arm, and where it was banked (or why not).
   save: (round: Finished) => Promise<{ summary: Summary[]; bank: string }>;
   pageTimeoutMs: number;

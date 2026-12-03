@@ -13,9 +13,10 @@ import { sharedLine, variantNames } from './variant-names.ts';
 const main = $('main');
 
 const LINKS: Record<Meta['link'], string> = { sim: 'Simulated bad link', wifi: 'Wi-Fi', cellular: 'Cellular' };
-const linkText = (m: Pick<Meta, 'link' | 'sim'>): string =>
+// A simulated link says which network it ran over; a real one is that network.
+const linkText = (m: Pick<Meta, 'link' | 'sim' | 'path'>): string =>
   m.sim
-    ? `${LINKS.sim}, ${m.sim.delayMs}–${m.sim.delayMs + m.sim.jitterMs} ms, ${m.sim.bwKbps / 1000} Mbit/s`
+    ? `${LINKS.sim}${m.path === 'wifi' ? ` over ${LINKS.wifi}` : ''}, ${m.sim.delayMs}–${m.sim.delayMs + m.sim.jitterMs} ms, ${m.sim.bwKbps / 1000} Mbit/s`
     : LINKS[m.link];
 const fileName = (file: string) => file.replace(/^media\//, '');
 const mediaText = (media: Meta['media']) => media.map((m) => fileName(m.file)).join(', ');

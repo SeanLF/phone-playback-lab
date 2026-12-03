@@ -5,14 +5,13 @@ import { type LabEvent, MAX_DESKTOP_REMOTES, type Stored } from '../ui/events.ts
 import type { Summary } from '../ui/results-data.ts';
 import { stalePage } from './build-stamp.ts';
 import type { Link } from './files.ts';
-import { desktopReady, lostWhy, type Refusal, roundPreflight, updateApps } from './preflight.ts';
+import { desktopReady, lostWhy, measurePath, type Refusal, roundPreflight, updateApps, withPath } from './preflight.ts';
 import type { Last, Run, RunnerDeps, Spec } from './runner-types.ts';
 import { type Decision, decide, ended, slots, started } from './schedule.ts';
 
 // The simulated bad link: 300–450 ms per request, 15 Mbit/s per response.
 export const SIM: Link = { delayMs: 300, jitterMs: 150, slowPct: 0, bwKbps: 15_000 };
 const CLEAR: Link = { delayMs: 0, jitterMs: 0, slowPct: 0, bwKbps: 0 };
-
 const newTest = (n: number) => `t${n}-${randomBytes(3).toString('hex')}`;
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const targets = (s: Spec) => s.desktop ?? [s.to];
@@ -222,12 +221,13 @@ export function runner(d: RunnerDeps) {
     // Starts a round unless a check refuses it (a stale app is pushed first, but not during a round: no swap then).
     async start(spec: Spec): Promise<{ ok: true; id: string; tests: string[] } | { ok: false; refusals: Refusal[] }> {
       if (!active) await updateApps(d, targets(spec));
-      const refusals = roundPreflight(d, targets(spec), active?.spec.name ?? null, true, !!spec.desktop);
+      const measured = measurePath(d, spec);
+      const refusals = roundPreflight(d, targets(spec), active?.spec.name ?? null, true, !!spec.desktop, measured);
       if (refusals.length) return { ok: false, refusals };
       const queue = spec.pages.map(({ page, label }, i) => ({ test: newTest(i + 1), page, label }));
       const r: Run = {
         id: randomBytes(4).toString('hex'),
-        spec,
+        spec: withPath(spec, measured),
         queue,
         slots: slots(spec.concurrency, spec.desktop ? MAX_DESKTOP_REMOTES : undefined),
         running: new Map(),

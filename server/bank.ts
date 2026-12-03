@@ -27,6 +27,7 @@ export interface Recorded {
   events: Stored[];
   link: LinkKind;
   sim: Link | null;
+  path?: Meta['path'];
   commit: string | null;
   device: Meta['device'];
 }
@@ -124,6 +125,7 @@ export async function bankRound(p: BankPaths, r: Recorded): Promise<Banked> {
     started,
     link: r.link,
     sim: r.link === 'sim' ? r.sim : null,
+    ...(r.path && { path: r.path }),
     variants: variantsOf(r.events),
     commit: r.commit,
     device: r.device,

@@ -1,7 +1,7 @@
 import { safe } from '@orpc/client';
 import { afterEach, expect, it } from 'vitest';
 import type { LabEvent } from '../ui/events.ts';
-import { OLD_SHELL, SRC, start, status, stopAll, until } from './lab-harness.ts';
+import { OLD_SHELL, probeWith, SRC, start, status, stopAll, until } from './lab-harness.ts';
 
 afterEach(stopAll);
 
@@ -23,6 +23,14 @@ it('checks every desktop remote for connection, visibility and the built shell',
       ],
     },
   });
+});
+
+it('skips the link check: desktop remotes have no network to measure', async () => {
+  const l = await start({ probe: probeWith('198.51.100.9:41641') });
+  const [error] = await safe(l.ctl.round.start({ name: 'desktop', pages, sim: true, desktop }));
+  const checks = (error as { data?: { refusals?: { check: string }[] } } | null)?.data?.refusals?.map((r) => r.check);
+  expect(checks).toContain('phone');
+  expect(checks).not.toContain('path');
 });
 
 it('dispatches one test per remote on sim and tags every stored round event', async () => {

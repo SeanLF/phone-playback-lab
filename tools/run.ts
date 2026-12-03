@@ -8,8 +8,9 @@
 // --concurrency N (1 to 3, default 1) runs up to N tests at once, each in its own slot of the phone's
 // remote, starts at least --stagger ms apart (default 8000). Not with --sim.
 // The server refuses the round unless the phone is awake, the pages are built from the tree's page
-// sources and they are committed, the phone's remote is the built one, the link is clear and no round
-// is running, and says which check failed. The round runs in the server: Ctrl-C aborts it (link
+// sources and they are committed, the phone's remote is the built one, the link is clear, no round
+// is running and the phone's real network fits --sim / --link (Tailscale's view of the phone; set
+// LAB_PHONE_HOST to its Tailscale name when several iOS devices are on the tailnet), and says which check failed. The round runs in the server: Ctrl-C aborts it (link
 // cleared, phone idled); so does `node tools/ctl.ts round.abort` from anywhere.
 // --desktop (default 5 remotes) requires --sim and LAB_PORT for an isolated lab server.
 

@@ -12,6 +12,7 @@ import { controlRoutes } from './control.ts';
 import { eventRoutes } from './events.ts';
 import { fileRoutes, type Link } from './files.ts';
 import { allowedHosts } from './hosts.ts';
+import { measurePhone, type PhoneProbe, realProbe } from './phone-link.ts';
 import { HEARTBEAT, phones } from './phones.ts';
 import { rowsFromEvents, summarize } from './results.ts';
 import { runner, SIM } from './runner.ts';
@@ -37,6 +38,8 @@ export interface LabOptions {
   // How often the phones are pinged, and how long one may go without answering (server/phones.ts).
   pingMs?: number;
   silentMs?: number;
+  // Where the phone's network is read from (default: tailscale and this Mac's interfaces, server/phone-link.ts).
+  probe?: PhoneProbe;
   // Which Host headers are served (default: this Mac's own names).
   hosts?: MiddlewareHandler;
 }
@@ -83,6 +86,7 @@ export function lab(o: LabOptions): { app: Hono; control: Hono } {
     sources: o.sources ?? (() => sourcesHash(o.repo)),
     built,
     uncommitted: o.uncommitted ?? (() => uncommittedSources(o.repo)),
+    phonePath: () => measurePhone(o.probe ?? realProbe()),
     save: saver(o),
     pageTimeoutMs: o.pageTimeoutMs ?? 150_000,
     appWaitMs: o.appWaitMs ?? 5000,

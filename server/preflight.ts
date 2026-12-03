@@ -1,12 +1,15 @@
 // Whether a round may start: every check that fails, each with what to do about it. A round started
 // with the phone asleep, pages built from other sources than the tree's or from uncommitted ones, the bad
 // link still on or another round running wastes the round or poisons its numbers. Pure: the caller gathers the facts.
+
+import type { LinkKind } from '../ui/results-data.ts';
 import type { Stamp } from './build-stamp.ts';
 import type { Link } from './files.ts';
+import type { PhoneLink } from './phone-link.ts';
 import type { PhoneState, Phones } from './phones.ts';
-import type { RunnerDeps } from './runner-types.ts';
+import type { RunnerDeps, Spec } from './runner-types.ts';
 
-type Check = 'phone' | 'awake' | 'build' | 'source' | 'page' | 'app' | 'link' | 'round';
+type Check = 'phone' | 'awake' | 'build' | 'source' | 'page' | 'app' | 'link' | 'path' | 'round';
 
 export interface Refusal {
   check: Check;
@@ -25,6 +28,10 @@ interface Facts {
   // Whether the page sources have uncommitted changes; null: not asked (git is slow, so only at round.start).
   uncommitted: boolean | null;
   link: Link;
+  // The link the round declares, and the network the phone was measured on (server/phone-link.ts); null: not
+  // asked (only at round.start, and not for desktop rounds).
+  declared: LinkKind;
+  path: PhoneLink | null;
   // The round running now, by name.
   running: string | null;
 }
@@ -81,6 +88,16 @@ const CHECKS: Record<Check, (f: Facts, p: PhoneState | undefined) => string | nu
       ? `The bad link is on (${on.map(([k, n]) => `${k} ${n}`).join(', ')}): clear it (link.clear).`
       : null;
   },
+  path: (f) => {
+    if (f.path === null) return null;
+    if (f.path === 'unknown')
+      return "Can't tell which network the phone is on: Tailscale doesn't show it online (several iOS devices: set LAB_PHONE_HOST).";
+    if (f.path === 'other' && f.declared !== 'cellular')
+      return "The phone isn't on the Mac's Wi-Fi: it reaches the Mac over another network.";
+    if (f.path === 'wifi' && f.declared === 'cellular')
+      return "The phone is on the Mac's Wi-Fi; turn Wi-Fi off for a cellular round.";
+    return null;
+  },
   round: (f) => (f.running === null ? null : `Round ${f.running} is running.`),
 };
 
@@ -92,18 +109,30 @@ function preflight(f: Facts): Refusal[] {
   });
 }
 
+// The phone's measured network next to the link the round declares; none for a desktop round.
+export const measurePath = (d: RunnerDeps, spec: { link: LinkKind; desktop?: string[] }) =>
+  spec.desktop ? undefined : { declared: spec.link, path: d.phonePath() };
+
+// The spec as the round records it: with the measured network (a refused 'unknown' never gets here).
+export const withPath = (spec: Spec, m: ReturnType<typeof measurePath>): Spec =>
+  m && m.path !== 'unknown' ? { ...spec, path: m.path } : spec;
+
 export function roundPreflight(
   d: RunnerDeps,
   targets: string[],
   running: string | null,
   starting = false,
   desktop = false,
+  // The round's declared link and the phone's measured network (round.start only; the caller skips desktop rounds).
+  measured?: { declared: LinkKind; path: PhoneLink },
 ): Refusal[] {
   const facts = {
     sources: d.sources(),
     built: d.built(),
     uncommitted: starting ? d.uncommitted() : null,
     link: d.link,
+    declared: measured?.declared ?? 'sim',
+    path: measured?.path ?? null,
     running,
   };
   return targets.flatMap((to, i) =>

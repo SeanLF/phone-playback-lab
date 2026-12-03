@@ -22,6 +22,9 @@ export const Meta = v.strictObject({
   link: LinkKind,
   // The simulated link's settings during the round; null on a real link.
   sim: v.nullable(v.strictObject({ delayMs: Count, jitterMs: Count, slowPct: Count, bwKbps: Count })),
+  // The network the phone was measured on at the start (server/phone-link.ts): the Mac's Wi-Fi, or another
+  // one. Absent for a desktop round and for a round from before it was measured.
+  path: v.optional(v.picklist(['wifi', 'other'])),
   // Each test page the round ran, once, with its variant and its name in words.
   variants: v.pipe(
     v.array(v.strictObject({ page: v.pipe(v.string(), v.maxLength(500)), arm: Id, label: Text })),

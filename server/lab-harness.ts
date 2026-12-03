@@ -17,6 +17,19 @@ import { reduce } from '../ui/round.ts';
 import { type Stamp, writeStamp } from './build-stamp.ts';
 import type { Link } from './files.ts';
 import { type LabOptions, lab } from './lab.ts';
+import type { PhoneProbe } from './phone-link.ts';
+
+// A probe where the Mac is on 192.0.2.0/24 (RFC 5737) and its one iOS peer is at `curAddr` ('' : relay only).
+export const probeWith = (curAddr: string, o: { online?: boolean; host?: string } = {}): PhoneProbe => ({
+  tailscale: () =>
+    JSON.stringify({
+      Peer: {
+        'nodekey:1': { HostName: 'test-phone', OS: 'iOS', Online: o.online ?? true, CurAddr: curAddr, Relay: 'test' },
+      },
+    }),
+  interfaces: () => [{ address: '192.0.2.10', netmask: '255.255.255.0' }],
+  host: o.host,
+});
 
 export const HEAD = 'a'.repeat(40);
 // Page sources, remote shells and apps, by hash: the current ones and older ones.
@@ -45,6 +58,7 @@ export async function start(o: Partial<LabOptions> & { stamp?: Stamp | null } = 
     head: () => HEAD,
     sources: () => SRC,
     uncommitted: () => false,
+    probe: probeWith('192.0.2.77:41641'),
     hosts: async (_c, next) => next(),
     ...opts,
     www,
