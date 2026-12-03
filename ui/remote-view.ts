@@ -62,12 +62,21 @@ export function screenView(into: HTMLElement, beacon: (line: string) => void) {
   const first = new Promise<void>((resolve) => {
     resolveFirst = resolve;
   });
+  // Draws a spec; false when React throws (it unmounts the whole tree when a render fails, so the screen is empty).
+  const render = (spec: ScreenSpec): boolean => {
+    try {
+      // Committed now, not at React's next tick: the skeleton lifts once a screen is in the document.
+      flushSync(() => root.render(view(spec)));
+      return true;
+    } catch (e) {
+      beacon(`view failed to draw: ${e instanceof Error ? e.message : String(e)}`);
+      return false;
+    }
+  };
   const draw = () => {
     const spec = offline ? OFFLINE : good;
     if (!spec) return;
-    // Committed now, not at React's next tick: the skeleton lifts once a screen is in the document.
-    flushSync(() => root.render(view(spec)));
-    resolveFirst();
+    if (render(spec)) resolveFirst();
   };
   return {
     first,
@@ -78,9 +87,14 @@ export function screenView(into: HTMLElement, beacon: (line: string) => void) {
         beacon(`view refused: ${r.why}`);
         return;
       }
+      // The new spec becomes the last good one only once it has drawn; if not, the previous screen is drawn again.
+      if (!render(r.spec)) {
+        draw();
+        return;
+      }
       good = r.spec;
       offline = false;
-      draw();
+      resolveFirst();
     },
     // The control stream is lost (true) or back (false); a back stream shows the last good screen until the Mac's next view.
     offline(on: boolean): void {

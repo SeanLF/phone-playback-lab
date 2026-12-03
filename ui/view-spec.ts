@@ -98,5 +98,24 @@ export function parseSpec(data: string): ParsedSpec {
   }
   const found = validateSpec(r.data as Spec);
   if (!found.valid) return { ok: false, why: found.issues[0]?.message ?? 'not a view' };
+  const shape = notATree(r.data as Spec);
+  if (shape) return { ok: false, why: shape };
   return { ok: true, spec: r.data };
+}
+
+// validateSpec accepts a cycle or a child listed twice, and the renderer recurses into them without a guard: a→a, or
+// a→[b,b,b] and b→[c,c,c] and so on, fans out under 64 KB into more than a phone can draw. A spec is drawn only when
+// its elements form a tree from the root: each reached once (by an explicit walk, so the check can't overflow), none
+// left over.
+function notATree(spec: Spec): string | null {
+  const seen = new Set<string>();
+  const todo = [spec.root];
+  for (let key = todo.pop(); key !== undefined; key = todo.pop()) {
+    if (seen.has(key)) return 'not a tree';
+    seen.add(key);
+    const el = spec.elements[key];
+    if (!el) return 'not a tree';
+    todo.push(...(el.children ?? []), ...Object.values(el.slots ?? {}).flat());
+  }
+  return seen.size === Object.keys(spec.elements).length ? null : 'not a tree';
 }

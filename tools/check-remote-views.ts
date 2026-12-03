@@ -144,6 +144,15 @@ export async function checkRemoteViews(browser: Browser): Promise<void> {
     });
     for (const [what, data] of [
       ['malformed JSON', '{"part":'],
+      [
+        'a cycle',
+        JSON.stringify({
+          root: 'a',
+          elements: {
+            a: { type: 'Stack', props: { direction: null, gap: null, align: null }, children: ['a'] },
+          },
+        }),
+      ],
       ['unknown part', JSON.stringify({ root: 'a', elements: { a: { type: 'Dance', props: {}, children: [] } } })],
       [
         'unknown pose',
@@ -181,7 +190,7 @@ export async function checkRemoteViews(browser: Browser): Promise<void> {
     await go('idle.html');
     assert(await page.locator('#view').isVisible(), 'idle shows the screen');
     assert(await page.locator('#bar').isHidden(), 'the screen has its own pill');
-    console.log('Remote view checks passed: 4 screens, 4 refusals kept the last, offline and back, idle and test');
+    console.log('Remote view checks passed: 4 screens, 5 refusals kept the last, offline and back, idle and test');
   } finally {
     await page.close();
   }
