@@ -4,9 +4,9 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { type Browser, chromium, type Page, webkit } from 'playwright';
 import { PNG } from 'pngjs';
+import { checkMascots } from './check-mascots.ts';
 import { checkRemoteHandoff } from './check-remote-handoff.ts';
 import { checkTestPage } from './check-test-page.ts';
-import { checkMascots } from './check-mascots.ts';
 
 const port = Number(process.env['LAB_PORT'] || 47699);
 const ctlPort = Number(process.env['LAB_CTL_PORT'] || 47700);

@@ -7,8 +7,8 @@ import { armLabel } from './arms.ts';
 import type { Dataset, Row } from './data.ts';
 import { $ } from './dom.ts';
 import { fmtMs as fmt } from './format.ts';
-import { deviceLabel } from './results-data.ts';
 import { mascotEmpty } from './mascot.ts';
+import { deviceLabel } from './results-data.ts';
 
 // A run that produced a time.
 type Timed = Row & { ms: number };
