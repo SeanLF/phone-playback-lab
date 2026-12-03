@@ -69,7 +69,7 @@ const { registry } = defineRegistry(catalog, {
       );
       const align = (i: number) => (numeric.has(i) ? 'text-right tabular-nums' : '');
       return (
-        <Table className="[&_td:first-child]:min-w-16 text-xs sm:text-sm [&_td]:px-1.5 [&_th]:px-1.5 sm:[&_td]:px-2 sm:[&_th]:px-2">
+        <Table className="text-xs [&_td:first-child]:sticky [&_td:first-child]:left-0 [&_td:first-child]:bg-card [&_th:first-child]:sticky [&_th:first-child]:left-0 [&_th:first-child]:bg-card sm:text-sm [&_td]:px-1.5 [&_th]:px-1.5 sm:[&_td]:px-2 sm:[&_th]:px-2">
           <TableCaption className="sr-only">{props.caption}</TableCaption>
           {props.columns.length > 0 && (
             <TableHeader>

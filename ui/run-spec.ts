@@ -57,7 +57,7 @@ function testRow(t: TestState, number: number, now: number, jumps: number): Cell
   const cells = all.map((s, i) => cellOf(s, i === at));
   // Every row is as wide as the header: a test that expects fewer jumps leaves its last cells empty.
   while (cells.length < jumps + 1) cells.push('');
-  return [`Test ${number}`, ...cells.slice(0, jumps + 1)];
+  return [String(number), ...cells.slice(0, jumps + 1)];
 }
 
 // The jump targets, once per table: those of a test that has reported its own (they match across a variant's

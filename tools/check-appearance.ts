@@ -9,6 +9,7 @@ import { checkMascots } from './check-mascots.ts';
 import { checkRemoteHandoff } from './check-remote-handoff.ts';
 import { checkRemoteSwap } from './check-remote-swap.ts';
 import { checkRemoteViews } from './check-remote-views.ts';
+import { checkRunPage } from './check-run-page.ts';
 import { checkTestPage } from './check-test-page.ts';
 import { checkNoRepeats, repeatProblems } from './screen-text.ts';
 
@@ -278,6 +279,7 @@ try {
     await checkRemoteHandoff(browser, join(output, 'handoff'));
     await checkRemoteSwap(browser);
     await checkRemoteViews(browser);
+    errors.push(...(await checkRunPage(browser, origin, join(output, 'run'))));
   } finally {
     await browser.close();
   }
