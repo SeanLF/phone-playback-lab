@@ -20,9 +20,12 @@ describe('classify', () => {
   it('plays: a picture and decoded sound, every jump resumed', () => {
     expect(classify(seen)).toBe('plays');
   });
-  it('picture only: the picture came but no audio bytes were decoded (or the browser has no counter)', () => {
+  it('picture only: the picture came and the audio counter says nothing decoded', () => {
     expect(classify({ ...seen, audioBytes: 0 })).toBe('picture only');
-    expect(classify({ ...seen, audioBytes: null })).toBe('picture only');
+  });
+  it('unmeasured: a picture and no audio counter in the browser, so the sound is not known; a failed jump still hangs', () => {
+    expect(classify({ ...seen, audioBytes: null })).toBe('unmeasured');
+    expect(classify({ ...seen, audioBytes: null, failedJumps: 1 })).toBe('hangs');
   });
   it('sound only: audio decoded, no first picture and no decoded video', () => {
     expect(classify({ ...seen, picture: false, videoBytes: 0 })).toBe('sound only');

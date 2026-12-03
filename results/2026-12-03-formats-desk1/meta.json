@@ -1,0 +1,228 @@
+{
+  "round": "formats-desk1",
+  "label": "Format matrix, desktop WebKit",
+  "started": "2026-12-03T04:11:29.244Z",
+  "link": "sim",
+  "sim": {
+    "delayMs": 300,
+    "jitterMs": 150,
+    "slowPct": 0,
+    "bwKbps": 15000
+  },
+  "variants": [
+    {
+      "page": "sws/index.html?seg=2&exact=1&tail=exact&index=early&src=media/fmt-h264-aac.mkv&seeks=20,40",
+      "arm": "sws2xte-chain",
+      "label": "Safari, exact ranges, small index read, index early, frame-callback chain"
+    },
+    {
+      "page": "sws/index.html?seg=2&exact=1&tail=exact&index=early&src=media/fmt-hevc-aac.mkv&seeks=20,40",
+      "arm": "sws2xte-chain",
+      "label": "Safari, exact ranges, small index read, index early, frame-callback chain"
+    },
+    {
+      "page": "sws/index.html?seg=2&exact=1&tail=exact&index=early&src=media/fmt-av1-aac.mkv&seeks=20,40",
+      "arm": "sws2xte-chain",
+      "label": "Safari, exact ranges, small index read, index early, frame-callback chain"
+    },
+    {
+      "page": "sws/index.html?seg=2&exact=1&tail=exact&index=early&src=media/fmt-vp9-aac.mkv&seeks=20,40",
+      "arm": "sws2xte-chain",
+      "label": "Safari, exact ranges, small index read, index early, frame-callback chain"
+    },
+    {
+      "page": "sws/index.html?seg=2&exact=1&tail=exact&index=early&src=media/fmt-h264-ac3.mkv&seeks=20,40",
+      "arm": "sws2xte-chain",
+      "label": "Safari, exact ranges, small index read, index early, frame-callback chain"
+    },
+    {
+      "page": "sws/index.html?seg=2&exact=1&tail=exact&index=early&src=media/fmt-h264-eac3.mkv&seeks=20,40",
+      "arm": "sws2xte-chain",
+      "label": "Safari, exact ranges, small index read, index early, frame-callback chain"
+    },
+    {
+      "page": "sws/index.html?seg=2&exact=1&tail=exact&index=early&src=media/fmt-h264-opus.mkv&seeks=20,40",
+      "arm": "sws2xte-chain",
+      "label": "Safari, exact ranges, small index read, index early, frame-callback chain"
+    },
+    {
+      "page": "sws/index.html?seg=2&exact=1&tail=exact&index=early&src=media/fmt-h264-vorbis.mkv&seeks=20,40",
+      "arm": "sws2xte-chain",
+      "label": "Safari, exact ranges, small index read, index early, frame-callback chain"
+    },
+    {
+      "page": "sws/index.html?seg=2&exact=1&tail=exact&index=early&src=media/fmt-h264-flac.mkv&seeks=20,40",
+      "arm": "sws2xte-chain",
+      "label": "Safari, exact ranges, small index read, index early, frame-callback chain"
+    },
+    {
+      "page": "sws/index.html?seg=2&exact=1&tail=exact&index=early&src=media/fmt-h264-dts.mkv&seeks=20,40",
+      "arm": "sws2xte-chain",
+      "label": "Safari, exact ranges, small index read, index early, frame-callback chain"
+    },
+    {
+      "page": "sws/index.html?seg=2&exact=1&tail=exact&index=early&src=media/fmt-h264-truehd.mkv&seeks=20,40",
+      "arm": "sws2xte-chain",
+      "label": "Safari, exact ranges, small index read, index early, frame-callback chain"
+    },
+    {
+      "page": "direct/index.html?src=media/fmt-h264-aac.mp4&seeks=20,40",
+      "arm": "direct-chain",
+      "label": "direct, frame-callback chain"
+    },
+    {
+      "page": "direct/index.html?src=media/fmt-hevc-aac.mp4&seeks=20,40",
+      "arm": "direct-chain",
+      "label": "direct, frame-callback chain"
+    },
+    {
+      "page": "direct/index.html?src=media/fmt-av1-aac.mp4&seeks=20,40",
+      "arm": "direct-chain",
+      "label": "direct, frame-callback chain"
+    },
+    {
+      "page": "direct/index.html?src=media/fmt-vp9-aac.mp4&seeks=20,40",
+      "arm": "direct-chain",
+      "label": "direct, frame-callback chain"
+    },
+    {
+      "page": "direct/index.html?src=media/fmt-h264-ac3.mp4&seeks=20,40",
+      "arm": "direct-chain",
+      "label": "direct, frame-callback chain"
+    },
+    {
+      "page": "direct/index.html?src=media/fmt-h264-eac3.mp4&seeks=20,40",
+      "arm": "direct-chain",
+      "label": "direct, frame-callback chain"
+    },
+    {
+      "page": "direct/index.html?src=media/fmt-h264-opus.mp4&seeks=20,40",
+      "arm": "direct-chain",
+      "label": "direct, frame-callback chain"
+    },
+    {
+      "page": "direct/index.html?src=media/fmt-h264-flac.mp4&seeks=20,40",
+      "arm": "direct-chain",
+      "label": "direct, frame-callback chain"
+    },
+    {
+      "page": "direct/index.html?src=media/fmt-h264-dts.mp4&seeks=20,40",
+      "arm": "direct-chain",
+      "label": "direct, frame-callback chain"
+    },
+    {
+      "page": "direct/index.html?src=media/fmt-h264-truehd.mp4&seeks=20,40",
+      "arm": "direct-chain",
+      "label": "direct, frame-callback chain"
+    }
+  ],
+  "commit": "3e9c18ff9e6dd5022036d3bda6e6cd8b8eae8853",
+  "device": "desktop-webkit",
+  "media": [
+    {
+      "file": "media/fmt-av1-aac.mkv",
+      "sha256": "852497c771ad0ee2f8856e898143f55b549677ebc1471ae81cb59b5d3e390a2c",
+      "matchesManifest": true
+    },
+    {
+      "file": "media/fmt-av1-aac.mp4",
+      "sha256": "e8f66a18deb6025601b3084e8cbb2a28d5ae4c4e26c0ffa6cd1c11784ef5b346",
+      "matchesManifest": true
+    },
+    {
+      "file": "media/fmt-h264-aac.mkv",
+      "sha256": "86d22184574111737b474de15ad02a558a408d3eed369f0d83b0b7b44327d3d2",
+      "matchesManifest": true
+    },
+    {
+      "file": "media/fmt-h264-aac.mp4",
+      "sha256": "eaeb40aeedf71e1aa9d2c35dc9a3f89796d351bb4c21c6031a61cec4dccadddc",
+      "matchesManifest": true
+    },
+    {
+      "file": "media/fmt-h264-ac3.mkv",
+      "sha256": "23abe2f189a8f383aaa940663ec22566702dd51001982844a96b931d986385f9",
+      "matchesManifest": true
+    },
+    {
+      "file": "media/fmt-h264-ac3.mp4",
+      "sha256": "5d8a97a4d41292fde600c071c9458e4cf3d06c4962fdca54243245a3070363dd",
+      "matchesManifest": true
+    },
+    {
+      "file": "media/fmt-h264-dts.mkv",
+      "sha256": "e06d97e3c88ccd51b84edb2a41b4dadf9a888fd264f958a2571ec5c21d171053",
+      "matchesManifest": true
+    },
+    {
+      "file": "media/fmt-h264-dts.mp4",
+      "sha256": "ef50439d108be62e1d7acc131c34184c9978b751b1eafa030389ccaa1be7b265",
+      "matchesManifest": true
+    },
+    {
+      "file": "media/fmt-h264-eac3.mkv",
+      "sha256": "30ad8d8cd81392a6b2a8f0ec65b60f1847b9c36ffe66347fb69fa31d882e06aa",
+      "matchesManifest": true
+    },
+    {
+      "file": "media/fmt-h264-eac3.mp4",
+      "sha256": "496d2ffac939ee631350f0ab27cfc688f9f799542363a19a0211648ef14f1906",
+      "matchesManifest": true
+    },
+    {
+      "file": "media/fmt-h264-flac.mkv",
+      "sha256": "c12627038d888715d269384586b0eb27152606a8f38c70071b2cce3fb1dc183e",
+      "matchesManifest": true
+    },
+    {
+      "file": "media/fmt-h264-flac.mp4",
+      "sha256": "cffc6315d2f34ba7ee46d2a5bb77fdb2ba5d585d0d2059de47db4436e0c12b59",
+      "matchesManifest": true
+    },
+    {
+      "file": "media/fmt-h264-opus.mkv",
+      "sha256": "cb56c911bbc22111a3de50d3bc958617767b0b3e7ce08ec3e2cbe504219e424f",
+      "matchesManifest": true
+    },
+    {
+      "file": "media/fmt-h264-opus.mp4",
+      "sha256": "01fd43d2de4fa2aa13f30004d2144fcdbf72fe4de92ed2f51a87089489b0fc7e",
+      "matchesManifest": true
+    },
+    {
+      "file": "media/fmt-h264-truehd.mkv",
+      "sha256": "289e240a583a5b2cb59fb8ca347c8ff12de47556c18287f9c2ac6f549ed69736",
+      "matchesManifest": true
+    },
+    {
+      "file": "media/fmt-h264-truehd.mp4",
+      "sha256": "f862637c3ce961b19a933f3056e682e72c7e0986029ab516722434a052a6a45c",
+      "matchesManifest": true
+    },
+    {
+      "file": "media/fmt-h264-vorbis.mkv",
+      "sha256": "4b1a32b1cad9235029c01183398e4fc9d00b3553e778e076072e5d3d51e53251",
+      "matchesManifest": true
+    },
+    {
+      "file": "media/fmt-hevc-aac.mkv",
+      "sha256": "3c3b2a1ae0e810ce7f6aef57325063de9ac1d5c07a3e3f14a591a2ecfe1d25a6",
+      "matchesManifest": true
+    },
+    {
+      "file": "media/fmt-hevc-aac.mp4",
+      "sha256": "995c7b62c7aca252ae889366eb1390f3cf49cf3e62ba033cf9b545efb0ddd658",
+      "matchesManifest": true
+    },
+    {
+      "file": "media/fmt-vp9-aac.mkv",
+      "sha256": "f3b47b0da41c9447fc791b5bcb98ce506f89c5817c5ec527111dbc30a8c669b4",
+      "matchesManifest": true
+    },
+    {
+      "file": "media/fmt-vp9-aac.mp4",
+      "sha256": "67e947451df5d6fc125fbfc054794e9c662deed40c00e84012b2b41ecfeccd51",
+      "matchesManifest": true
+    }
+  ]
+}

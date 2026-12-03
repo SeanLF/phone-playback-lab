@@ -50,15 +50,16 @@ export function formatPage(f: Format): string {
 
 export const matrixPages = (): string[] => [...formats('mkv'), ...formats('mp4')].map(formatPage);
 
-export type Verdict = 'plays' | 'picture only' | 'sound only' | 'fails' | 'hangs';
+// unmeasured: a picture, and the browser has no audio counter, so nothing says whether the sound decoded.
+export type Verdict = 'plays' | 'picture only' | 'sound only' | 'fails' | 'hangs' | 'unmeasured';
 
 export interface Observed {
   // The video raised an error, or the test failed.
   error: boolean;
   // A first picture reached the screen (the startup's frame callback fired).
   picture: boolean;
-  // Bytes Safari's decoders have produced (webkitVideoDecodedByteCount, webkitAudioDecodedByteCount); null where the
-  // browser has no such counter, which counts as none: only Safari's numbers are evidence of sound.
+  // Bytes the decoders have produced (webkitVideoDecodedByteCount, webkitAudioDecodedByteCount); null where the browser
+  // has no such counter (desktop WebKit under Playwright has neither): then nothing says whether the sound decoded.
   audioBytes: number | null;
   videoBytes: number | null;
   // Jumps that never showed a picture or never resumed.
@@ -68,13 +69,15 @@ export interface Observed {
 /**
  * One word for a test. An error is `fails`. Nothing decoded and no error is `hangs` (it never started). Picture
  * without decoded audio is `picture only`, audio without picture `sound only`; both is `plays`, unless a jump
- * failed after it, which is `hangs` (it started, then stopped).
+ * failed after it, which is `hangs` (it started, then stopped). With no audio counter at all, a picture that held is
+ * `unmeasured`, never `plays` or `picture only`.
  */
 export function classify(o: Observed): Verdict {
   if (o.error) return 'fails';
   const picture = o.picture || (o.videoBytes ?? 0) > 0;
   const sound = (o.audioBytes ?? 0) > 0;
   if (!picture && !sound) return 'hangs';
+  if (picture && o.audioBytes === null) return o.failedJumps > 0 ? 'hangs' : 'unmeasured';
   if (!sound) return 'picture only';
   if (!picture) return 'sound only';
   return o.failedJumps > 0 ? 'hangs' : 'plays';

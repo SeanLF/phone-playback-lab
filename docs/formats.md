@@ -35,9 +35,12 @@ event (`ui/decode-sample.ts`). `classify` (`ui/formats.ts`) turns a test into on
 | picture only | a first picture (or video bytes) and no decoded audio bytes |
 | sound only | decoded audio bytes and no picture and no decoded video bytes |
 | plays | picture and decoded audio bytes, and every jump resumed |
+| unmeasured | a picture, and the browser has no audio counter, so nothing says whether the sound decoded |
 
-A browser without the counters reads as no audio, so `picture only` from anything but Safari is not evidence. The test
-pages play muted (autoplay needs it); whether Safari decodes audio for a muted element is open: the `decode` event
+Desktop WebKit under Playwright has neither counter (`formats-desk1`), so its rows read `unmeasured`: the harness
+works there, the sound question can only be answered where the counters exist (the iPhone: unconfirmed until its round).
+If they are absent on the phone too, the rule needs another source of audio evidence before the round means anything.
+The test pages play muted (autoplay needs it); whether Safari decodes audio for a muted element is open: the `decode` event
 records `muted`, and `?muted=0` on either page turns the sound on, to compare, if every row reads `picture only`.
 
 ## What the words mean for a format
@@ -46,6 +49,14 @@ records `muted`, and `?muted=0` on either page turns the sound on, to compare, i
 - Repackaging alone: the Matroska row through the Service Worker is `plays`.
 - Needs decode, or unsupported: the row is anything else in both containers. Which of the two takes a decoder
   that exists for the browser, which this round does not test.
+
+## Desktop screening (harness only)
+
+Run `formats-desk1` (`results/2026-12-03-formats-desk1`; Playwright WebKit 27.2, simulated bad link, 4 remotes, 126 s) took
+all 21 pages end to end: events, jumps, decode events and the report all arrived. It is not the iPhone: desktop WebKit's
+codecs differ, and it has no decoded-byte counters, so every row it shows a picture for reads `unmeasured`. Its picture
+and failure column, for orientation only: a picture for 18 of 21 files; `fmt-h264-vorbis.mkv` failed with "Media failed to
+decode" (video error 3); `fmt-h264-dts.mkv` and `fmt-h264-truehd.mkv` hung with no picture. Nothing from it goes in the tables below.
 
 ## Results
 
