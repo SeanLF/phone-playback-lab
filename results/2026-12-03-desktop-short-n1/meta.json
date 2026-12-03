@@ -1,0 +1,28 @@
+{
+  "round": "desktop-short-n1",
+  "label": "SWS eight-second seek, 1 at once",
+  "started": "2026-12-03T01:34:54.942Z",
+  "link": "sim",
+  "sim": {
+    "delayMs": 300,
+    "jitterMs": 150,
+    "slowPct": 0,
+    "bwKbps": 15000
+  },
+  "variants": [
+    {
+      "page": "sws/index.html?seg=2&exact=1&tail=exact&seeks=8",
+      "arm": "sws2xt",
+      "label": "Safari, exact ranges, small index read"
+    }
+  ],
+  "commit": "c51adcdc1f18d635524cb18706d34afe8f1598e2",
+  "device": "desktop-webkit",
+  "media": [
+    {
+      "file": "media/long-h264-eac3.mkv",
+      "sha256": "f148d469083c25cabd514163d6c7aabd6413a6e1021bb5fa0c4d23ee74e6b965",
+      "matchesManifest": false
+    }
+  ]
+}
