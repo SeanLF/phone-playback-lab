@@ -6,7 +6,7 @@
 
 import { changed, compare, describe, snapshot } from './canvas-detector.ts';
 import type { JumpEvent, StartupEvent } from './events.ts';
-import { type Chain, startChain } from './frame-chain.ts';
+import type { Chain } from './frame-chain.ts';
 import { noTiming, type Stamps, userTiming } from './stamps.ts';
 import { jumpTargets } from './test-media.ts';
 
@@ -32,12 +32,12 @@ export interface MeasureOptions {
   /** Diagnosis (#29): parts of the page switched off (offParts, ui/test-media.ts); none by default. */
   off?: ReadonlySet<string>;
   /**
-   * Diagnosis (#29), on by default (?chain=0 turns it off): one frame-callback chain runs from the start of the test to its end,
-   * and a jump's picture is the first callback after the seek call near the target, instead of one callback
+   * Diagnosis (#29), on by default (?chain=0 turns it off): one frame-callback chain runs from the start of the test
+   * to its end (the caller starts and stops it), and a jump's picture is the first callback after the seek call near the target, instead of one callback
    * requested before each seek. In desktop WebKit no per-seek request fired after a seek unless another chain was
    * running (www/rvfc-repro, chain=0&draw=0 against draw=0).
    */
-  chain?: boolean;
+  chain?: Chain | null;
 }
 
 // When a frame reached the screen. presentationTime comes from the compositor, so main-thread work
@@ -263,11 +263,7 @@ async function runTest(
   v.pause();
 }
 
+// The caller starts the chain and stops it (ui/sws.ts), so a stop from outside ends its callbacks too.
 export async function measure(v: HTMLVideoElement, o: MeasureOptions) {
-  const chain = o.chain ? startChain(v) : null;
-  try {
-    await runTest(v, o, chain);
-  } finally {
-    chain?.stop();
-  }
+  await runTest(v, o, o.chain ?? null);
 }

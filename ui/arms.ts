@@ -97,7 +97,7 @@ export function swsArm(q: URLSearchParams, frameless = q.get('frame') === '0'): 
 
 const PAGES: Record<string, (q: URLSearchParams) => string> = {
   sws: (q) => swsArm(q),
-  psvm: (q) => q.get('arm') ?? 'psv',
+  psvm: (q) => q.get('arm') || 'psv',
 };
 
 // The arm a test page (sws/index.html?seg=2) will report, as far as its URL tells; its startup event

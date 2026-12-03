@@ -11,6 +11,7 @@
 // (ui/sws-page.ts), and the phone's remote calls it for a test asked for with frame=0, in its own document
 // instead of an iframe (#34), from this module built alone as sws/test.js.
 import { armLabel, swsArm } from './arms.ts';
+import { type Chain, startChain } from './frame-chain.ts';
 import { measure } from './measure.ts';
 import { traceMedia } from './media-trace.ts';
 import { releaseVideo } from './release-video.ts';
@@ -94,6 +95,8 @@ export function run(main: HTMLElement, q: URLSearchParams, frameless = false): T
   // beside the next test's. Stopped, its video is paused, so before its next jump it logs that it restarts
   // the player: that log throws, and so do the report's results (ui/report.ts close), ending it there.
   let stopped = false;
+  // The test's frame-callback chain (?chain=0: none). Its own stop ends the callbacks, so stopping the test does too.
+  let chain: Chain | null = null;
   const measured = (line: string) => {
     if (stopped) throw new Error('The test was stopped.');
     log(line);
@@ -107,6 +110,7 @@ export function run(main: HTMLElement, q: URLSearchParams, frameless = false): T
       const t0 = performance.now();
       v.src = off.has('sw') ? (q.get('hls') ?? '') : playlist(q); // ?off=sw&hls=URL: a static HLS, no worker
       v.play().catch((e: Error) => log(`play() ${e.name}`));
+      chain = q.get('chain') !== '0' ? startChain(v) : null;
       await measure(v, {
         arm,
         startT0: t0,
@@ -115,13 +119,14 @@ export function run(main: HTMLElement, q: URLSearchParams, frameless = false): T
         report,
         nudge: q.has('nudge'),
         canvas: q.has('canvas'),
-        chain: q.get('chain') !== '0',
+        chain,
         off,
       });
       report.done();
     } catch (e) {
       report.fail(String(e));
     } finally {
+      chain?.stop();
       release();
     }
   }
@@ -131,6 +136,7 @@ export function run(main: HTMLElement, q: URLSearchParams, frameless = false): T
     ended: test(),
     stop() {
       stopped = true;
+      chain?.stop();
       report.close();
       v.pause();
       release();

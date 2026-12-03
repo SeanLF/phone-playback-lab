@@ -71,6 +71,7 @@ describe('variant names', () => {
   });
   it('keeps startup flags in custom arm ids, matching what the test page reports', () => {
     expect(pageArm('psvm/?arm=current')).toBe('current');
+    expect(pageArm('psvm/?arm=')).toBe('psv');
     expect(pageArm('sws/?arm=custom')).toBe('custom-chain');
     expect(pageArm('sws/?arm=custom&index=early')).toBe('custom-index-early-chain');
     expect(pageArm('sws/?arm=custom&pre0=1')).toBe('custom-pre0-chain');
