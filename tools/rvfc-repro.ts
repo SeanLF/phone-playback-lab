@@ -170,7 +170,7 @@ try {
       (e: Error): Result => ({ userAgent: '', error: e.message }),
     );
     appendFileSync(log, `${JSON.stringify({ at: new Date().toISOString(), run: i, url, ...result })}\n`);
-    if (result.verdict?.startsWith('rVFC fired for ')) stopped++;
+    if (/^(rVFC fired for |no frame callback near)/.test(result.verdict ?? '')) stopped++;
     if (result.error) failed++;
     const counts = result.rows?.map((r) => `${r.target}s:${r.rvfc}/${r.canvasChanges}${r.oneShot ? '' : '!'}`) ?? [];
     // target:callbacks/canvas changes, ! when the request made before the seek never fired

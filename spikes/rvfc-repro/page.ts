@@ -7,6 +7,9 @@
 //   ?window=3000      how long each window counts, from the end of the seek (ms)
 //   ?draw=0           don't draw the video onto a canvas (drawing it every frame kept callbacks firing on the
 //                     iPhone in the lab's rounds diag17 and diag18); a window then judges the picture by the clock
+//   ?chain=0          request callbacks the way the lab's player does instead: no chain between seeks; before
+//                     each seek, one request that asks again until a frame within 2 s of the target arrives,
+//                     then stops (ui/measure.ts jump()). A window then reports whether that frame came.
 //   ?report=1         also send each line of the result to the page's server (the lab's /events), for a phone
 
 interface Row {
@@ -30,6 +33,7 @@ const src = q.get('src') ?? '/m/hls/index.m3u8';
 const windowMs = Number(q.get('window') ?? 3000);
 const shares = [0.35, 0.7, 0.2, 0.9, 0.55];
 const drawing = q.get('draw') !== '0';
+const chain = q.get('chain') !== '0';
 // With ?report=1, one line to the lab's event log (as a 'debug' event; ui/events.ts).
 const report = (line: string) => {
   if (q.get('report') === '1')
@@ -79,11 +83,21 @@ function count(): void {
   rvfc++;
   video.requestVideoFrameCallback(count);
 }
-function oneShot(): () => boolean {
+function oneShot(target?: number): () => boolean {
   let fired = false;
-  video.requestVideoFrameCallback(() => {
-    fired = true;
-  });
+  if (chain || target === undefined) {
+    video.requestVideoFrameCallback(() => {
+      fired = true;
+    });
+  } else {
+    // As the lab: ask again until a frame near the target, then stop asking.
+    const cb: VideoFrameRequestCallback = (_now, md) => {
+      rvfc++;
+      if (Math.abs(md.mediaTime - target) < 2) fired = true;
+      else video.requestVideoFrameCallback(cb);
+    };
+    video.requestVideoFrameCallback(cb);
+  }
   return () => fired;
 }
 
@@ -100,6 +114,7 @@ async function measure(seek: number, target: number, seekedMs: number | null, sh
 // changed several times) but rVFC fired for under half of those changes. The startup row (seek 0) is not a seek.
 // Without drawing (?draw=0) the picture is judged by the clock alone: about 24 frames a second of playing time.
 function lost(r: Row): boolean {
+  if (!chain) return r.seek > 0 && r.played > 0.5 && !r.oneShot;
   const frames = drawing ? r.canvasChanges : Math.round(r.played * 24);
   return r.seek > 0 && r.played > 0.5 && frames >= 5 && r.rvfc < frames / 2;
 }
@@ -114,6 +129,8 @@ function verdict(rows: Row[]): string {
         : later.every(lost)
           ? ', and in every later window'
           : ', then came back';
+    if (!chain)
+      return `no frame callback near the target after seek ${stopped.seek} (to ${stopped.target} s) while the clock played ${stopped.played.toFixed(2)} s${after}`;
     return `rVFC fired for ${stopped.rvfc} of ${drawing ? `${stopped.canvasChanges} canvas changes` : `about ${Math.round(stopped.played * 24)} frames played`} after seek ${stopped.seek} (to ${stopped.target} s)${after}`;
   }
   if (rows.some((r) => r.seek > 0 && r.rvfc === 0)) return 'rVFC stopped, but so did the picture: no new frames either';
@@ -143,7 +160,7 @@ async function main(): Promise<void> {
   await video.play();
   if (!(await playing)) throw new Error('never started playing');
   if (drawing) requestAnimationFrame(draw);
-  video.requestVideoFrameCallback(count);
+  if (chain) video.requestVideoFrameCallback(count);
   const end = video.duration - 10;
   const targets =
     q
@@ -156,7 +173,7 @@ async function main(): Promise<void> {
   for (const [i, target] of targets.entries()) {
     const t = performance.now();
     const seeked = once('seeked', 15000);
-    const shot = oneShot();
+    const shot = oneShot(target);
     video.currentTime = target;
     const ok = await seeked;
     rows.push(await measure(i + 1, target, ok ? Math.round(performance.now() - t) : null, shot));
