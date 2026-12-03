@@ -50,7 +50,6 @@ export class EarlySource extends RangeSource {
   private readonly fileUrl: string;
   private sized: Promise<number> | null = null;
   private fileSize = 0;
-  private readonly suffixController = new AbortController();
   private tailBytes: Promise<{ start: number; total: number; bytes: Uint8Array } | null> | null = null;
 
   constructor(url: string, early: Early, tailMin?: number) {
@@ -84,11 +83,8 @@ export class EarlySource extends RangeSource {
       const tail = await Promise.race([
         this.tailBytes,
         new Promise<null>((resolve) => {
-          timer = setTimeout(() => {
-            this.tailBytes = null;
-            this.suffixController.abort();
-            resolve(null);
-          }, 500);
+          // Bound this read only. A slow suffix can still satisfy later reads on a capped link.
+          timer = setTimeout(() => resolve(null), 500);
         }),
       ]).finally(() => clearTimeout(timer));
       this.early.signal.throwIfAborted();
@@ -110,7 +106,7 @@ export class EarlySource extends RangeSource {
     try {
       const res = await fetch(this.fileUrl, {
         headers: { Range: `bytes=-${n}` },
-        signal: AbortSignal.any([this.early.signal, this.suffixController.signal]),
+        signal: this.early.signal,
       });
       const m = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(res.headers.get('Content-Range') ?? '');
       if (res.status !== 206 || !m) return null;

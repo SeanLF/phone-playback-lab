@@ -60,6 +60,29 @@ const afterTimes = (b: Uint8Array, box: Box) => view(b).getUint32(box.body + (b[
 
 const KINDS: Record<string, Track['kind']> = { vide: 'video', soun: 'audio' };
 
+function zeroTimes(b: Uint8Array, box: Box): void {
+  const version = b[box.body];
+  if (version !== 0 && version !== 1) throw new Error(`unsupported ${box.type} version ${version}`);
+  const start = box.body + 4,
+    end = start + (version === 1 ? 16 : 8);
+  if (end > box.end) throw new Error(`short ${box.type}`);
+  b.fill(0, start, end);
+}
+
+/** Full init bytes with only mvhd/tkhd/mdhd creation and modification times zeroed, for versions 0 and 1. */
+export function normalizedInit(b: Uint8Array): Uint8Array {
+  const out = Uint8Array.from(b);
+  const walk = (from: number, to: number): void => {
+    for (const box of boxes(out, from, to)) {
+      if (['moov', 'trak', 'mdia'].includes(box.type)) walk(box.body, box.end);
+      if (!['mvhd', 'tkhd', 'mdhd'].includes(box.type)) continue;
+      zeroTimes(out, box);
+    }
+  };
+  walk(0, out.length);
+  return out;
+}
+
 /** The tracks an init segment (ftyp + moov) declares. */
 export function readInit(b: Uint8Array): Track[] {
   const moov = [...boxes(b)].find((x) => x.type === 'moov');

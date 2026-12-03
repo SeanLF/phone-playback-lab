@@ -181,9 +181,12 @@ export async function play(
     await timed('index.m3u8', bytes(`${base}/index.m3u8?${sep}fresh=${Date.now()}`)),
   );
   const count = playlist.split('\n').filter((l) => l.startsWith('seg-')).length;
-  const playId = /\?play=([^"\s]+)/.exec(playlist)?.[1];
-  if (!playId) throw new Error('playlist children have no play id');
-  const child = (name: string) => `${base}/${name}?play=${playId}`;
+  const children = playlist.match(/(?:init\.mp4|seg-\d+\.m4s)\?[^"\s]+/g) ?? [];
+  const child = (name: string) => {
+    const href = children.find((href) => href.startsWith(`${name}?`));
+    if (!href) throw new Error(`playlist has no ${name} URL`);
+    return `${base}/${href}`;
+  };
   let init: Uint8Array | null = null;
   const segments: Uint8Array[] = [];
   for (const step of order ?? ['init', ...Array.from({ length: count }, (_, i) => i)]) {

@@ -16,6 +16,7 @@ import { type BuildCtx, buildSegment, buildStock } from './build.ts';
 import { videoCuePositions } from './collect.ts';
 import { demuxEarly } from './early.ts';
 import { exactSpan, planSegments, playlistOf } from './plan.ts';
+import { childUrls } from './playlist-urls.ts';
 import { respond, streamBody } from './respond.ts';
 import { Plays } from './sessions.ts';
 import { tagRequests, tapRangeRequests } from './tap.ts';
@@ -223,15 +224,14 @@ function masterPlaylist(s: Session, url: URL): string {
 }
 
 // Each playlist starts a play; child requests carry its id even when two players share a file.
-function session(key: string, file: string, segSec: number, url: URL, name: string): Promise<Session> {
+function session(key: string, file: string, segSec: number, url: URL, name: string, resumed: boolean) {
   // ?fresh on the playlist (a new test page) drops every cached session, so each measured run starts cold, and
   // stops their byte prefetches and queued builds: the last test's leftovers would share the link with this one's start.
-  const playlist = name === 'index.m3u8' || name === 'master.m3u8';
-  if (playlist && url.searchParams.has('fresh')) sessions.clear();
-  if (!playlist) return sessions.get(key);
   const q = url.searchParams;
-  return sessions.get(key, (controller) =>
-    open(
+  if (name.endsWith('.m3u8') && q.has('fresh')) sessions.clear();
+  return sessions.get(key, (controller) => {
+    if (resumed) log(`reopened play=${q.get('play')} test=${q.get('r') ?? '-'} for ${name}`);
+    return open(
       file,
       segSec,
       {
@@ -244,15 +244,14 @@ function session(key: string, file: string, segSec: number, url: URL, name: stri
         test: q.get('r'),
       },
       controller,
-    ),
-  );
+    );
+  });
 }
 
 async function answer(s: Session, name: string, url: URL, req: Request): Promise<Response> {
-  const play = encodeURIComponent(url.searchParams.get('play') ?? '');
-  const children = (text: string) => text.replace(/(init\.mp4|seg-\d+\.m4s|index\.m3u8)/g, `$1?play=${play}`);
-  if (name === 'index.m3u8') return respond(children(s.playlist), 'application/vnd.apple.mpegurl', req);
-  if (name === 'master.m3u8') return respond(children(masterPlaylist(s, url)), 'application/vnd.apple.mpegurl', req);
+  if (name === 'index.m3u8') return respond(childUrls(s.playlist, url), 'application/vnd.apple.mpegurl', req);
+  if (name === 'master.m3u8')
+    return respond(childUrls(masterPlaylist(s, url), url), 'application/vnd.apple.mpegurl', req);
   if (name === 'init.mp4') return respond(await s.init, 'video/mp4', req);
   const n = Number(/^seg-(\d+)\.m4s$/.exec(name)?.[1] ?? Number.NaN);
   if (!Number.isInteger(n) || n < 0 || n >= s.plan.length) return new Response('no such segment', { status: 404 });
@@ -276,8 +275,9 @@ self.addEventListener('fetch', (e) => {
     (async () => {
       const ts = performance.now();
       try {
-        if (!url.searchParams.has('play')) url.searchParams.set('play', crypto.randomUUID());
-        const s = await session(`${segSec}/${file}/${url.searchParams.get('play')}`, file, segSec, url, name);
+        const resumed = url.searchParams.has('play');
+        if (!resumed) url.searchParams.set('play', crypto.randomUUID());
+        const s = await session(`${segSec}/${file}/${url.searchParams.get('play')}`, file, segSec, url, name, resumed);
         const res = await answer(s, name, url, e.request);
         log(
           `req ${name} test=${s.opts.test ?? '-'} range=${e.request.headers.get('range') ?? '-'} ${Math.round(performance.now() - ts)}ms`,

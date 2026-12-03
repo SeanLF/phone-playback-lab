@@ -13,6 +13,8 @@
     "differential.ts",
     "differential.test.ts",
     "differential-broken.test.ts",
+    "differential-init.test.ts",
+    "startup-lifetime.test.ts",
     "sw-node.ts",
     "fmp4.ts",
     "startup.test.ts"

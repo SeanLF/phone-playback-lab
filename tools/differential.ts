@@ -10,7 +10,7 @@ import { promisify } from 'node:util';
 import { demuxFile, getKeyframeIndex } from '@psv/pipeline/demux.js';
 import { buildMkvKeyframeIndexFromBlob } from '@psv/pipeline/mkv-keyframe-index.js';
 import { buildSegmentPlan } from '@psv/pipeline/segment-plan.js';
-import { readInit, readSegment, type Sample } from './fmp4.ts';
+import { normalizedInit, readInit, readSegment, type Sample } from './fmp4.ts';
 import { VARIANTS } from './media-recipes.ts';
 import type { Played } from './sw-node.ts';
 
@@ -49,12 +49,13 @@ export function segmentsOf(p: Pick<Played, 'init' | 'segments'>): Seg[] {
 }
 
 /**
- * How two init segments differ in what a decoder sees (track ids, kinds, timescales, sample descriptions); null if
- * not at all. Creation and modification times (wall clock, in seconds) are left out.
+ * The first differing init byte after normalizing only creation and modification timestamps.
  */
 export function initDifference(want: Uint8Array, got: Uint8Array): string | null {
-  const [a, b] = [JSON.stringify(readInit(want)), JSON.stringify(readInit(got))];
-  return a === b ? null : `init tracks ${b}, want ${a}`;
+  const [a, b] = [normalizedInit(want), normalizedInit(got)];
+  if (a.length !== b.length) return `init length ${b.length}, want ${a.length}`;
+  const at = a.findIndex((byte, i) => byte !== b[i]);
+  return at < 0 ? null : `init byte ${at}: ${b[at]}, want ${a[at]}`;
 }
 
 const FIELDS = ['kind', 'dts', 'pts', 'duration', 'size', 'key', 'hash'] as const;

@@ -10,7 +10,7 @@ const FILE = process.env['DIFF_FILE'] ?? 'www/media/long-h264-eac3.mkv';
 const MIB = 1 << 20;
 const BASE = '/sws/v/2/media/file.mkv/';
 const OPTIONS = { best: '', early: '&index=early', pre0: '&pre0=1', both: '&index=early&pre0=1' };
-const idOf = (text: string) => /\?play=([^"\s]+)/.exec(text)?.[1] ?? '';
+const idOf = (text: string) => /\?play=([^&"\s]+)/.exec(text)?.[1] ?? '';
 
 interface Scenario {
   name: string;
@@ -203,7 +203,7 @@ describe.skipIf(!existsSync(FILE))('gated startup on the default test file', () 
         expect(driver.log.some((line) => line.includes(`req ${child} test=${test}`))).toBe(true);
       }
     }
-    const ids = [...first.matchAll(/(?:init\.mp4|seg-\d+\.m4s)\?play=([^"\s]+)/g)];
+    const ids = [...first.matchAll(/(?:init\.mp4|seg-\d+\.m4s)\?play=([^&"\s]+)/g)];
     expect(ids.length).toBeGreaterThan(1);
     expect(ids.every((m) => m[1] === id1)).toBe(true);
   }, 30_000);

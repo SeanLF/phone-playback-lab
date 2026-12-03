@@ -7,7 +7,11 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function setup(size: number, suffix: (signal: AbortSignal | null | undefined) => Promise<Response>) {
+function setup(
+  size: number,
+  suffix: (signal: AbortSignal | null | undefined) => Promise<Response>,
+  header?: Promise<void>,
+) {
   const signals: (AbortSignal | null | undefined)[] = [];
   const ranges: string[] = [];
   const controller = new AbortController();
@@ -17,6 +21,7 @@ function setup(size: number, suffix: (signal: AbortSignal | null | undefined) =>
     signals.push(signal);
     ranges.push(range);
     if (range.startsWith('bytes=-')) return suffix(signal);
+    if (range.startsWith('bytes=0-')) await header;
     const [, a, b] = /bytes=(\d+)-(\d+)/.exec(range) ?? [];
     const start = Number(a),
       end = Math.min(Number(b), size - 1);
@@ -48,21 +53,81 @@ describe('speculative startup reads', () => {
     expect(signals.every((s) => s?.aborted)).toBe(true);
   }, 1000);
 
-  it('bounds a gated suffix wait and falls back to RangeSource', async () => {
+  it('falls back at the bound but keeps a late suffix for later reads', async () => {
     vi.useFakeTimers();
-    const { source, ranges, signals } = setup(8 * MIB, () => new Promise(() => {}));
+    let release = (_: Response) => {};
+    const { source, ranges, signals } = setup(
+      8 * MIB,
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    );
     await source._retrieveSize();
     const read = source._read(8 * MIB - 4, 8 * MIB);
     await vi.advanceTimersByTimeAsync(500);
     expect((await read).bytes[0]).toBe(7);
-    expect(signals[0]?.aborted).toBe(true);
-    // A timed-out suffix must not add another deadline to every later cached read.
-    expect((await source._read(8 * MIB - 4, 8 * MIB)).bytes[0]).toBe(7);
+    expect(signals[0]?.aborted).toBe(false);
     expect(ranges.at(-1)).toBe(`bytes=${8 * MIB - (64 << 10)}-${8 * MIB - 1}`);
+    release(
+      new Response(new Uint8Array(MIB).fill(99), {
+        status: 206,
+        headers: { 'Content-Range': `bytes ${7 * MIB}-${8 * MIB - 1}/${8 * MIB}` },
+      }),
+    );
+    const count = ranges.length;
+    const late = await source._read(7 * MIB + 4, 7 * MIB + 8);
+    expect(late.bytes[0]).toBe(99);
+    expect(late.offset).toBe(7 * MIB);
+    expect(ranges).toHaveLength(count);
+  });
+
+  it('releases the header first and serves its bytes without advancing the suffix deadline', async () => {
+    vi.useFakeTimers();
+    let release = () => {};
+    const header = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { source } = setup(128, () => new Promise(() => {}), header);
+    const opening = source._retrieveSize();
+    release();
+    await opening;
+    let done = false;
+    const read = source._read(0, 8).then(() => {
+      done = true;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(done).toBe(true);
+    await read;
+  });
+
+  it('cancels a gated suffix on lifetime abort before any deadline runs', async () => {
+    vi.useFakeTimers();
+    let cancelled = false;
+    const { source, controller, signals } = setup(
+      8 * MIB,
+      (signal) =>
+        new Promise((_, reject) => {
+          signal?.addEventListener(
+            'abort',
+            () => {
+              cancelled = true;
+              reject(signal.reason);
+            },
+            { once: true },
+          );
+        }),
+    );
+    await source._retrieveSize();
+    const read = source._read(8 * MIB - 4, 8 * MIB).catch((e: Error) => e);
+    controller.abort();
+    expect(signals[0]?.aborted).toBe(true);
+    expect(cancelled).toBe(true);
+    expect(await read).toMatchObject({ name: 'AbortError' });
   });
 
   it.each([
-    ['different total', `bytes ${7 * MIB}-${8 * MIB - 1}/${9 * MIB}`, MIB],
+    ['different total', `bytes ${7 * MIB + 1}-${8 * MIB}/${8 * MIB + 1}`, MIB],
     ['past total', `bytes ${7 * MIB}-${8 * MIB}/${8 * MIB}`, MIB + 1],
     ['not the requested suffix', `bytes ${7 * MIB + 1}-${8 * MIB - 1}/${8 * MIB}`, MIB - 1],
     ['short body', `bytes ${7 * MIB}-${8 * MIB - 1}/${8 * MIB}`, 4],
