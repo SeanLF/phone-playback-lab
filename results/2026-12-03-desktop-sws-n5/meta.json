@@ -1,0 +1,28 @@
+{
+  "round": "desktop-sws-n5",
+  "label": "SWS exact ranges and tail, 5 at once",
+  "started": "2026-12-03T01:29:32.045Z",
+  "link": "sim",
+  "sim": {
+    "delayMs": 300,
+    "jitterMs": 150,
+    "slowPct": 0,
+    "bwKbps": 15000
+  },
+  "variants": [
+    {
+      "page": "sws/index.html?seg=2&exact=1&tail=exact&seeks=777",
+      "arm": "sws2xt",
+      "label": "Safari, exact ranges, small index read"
+    }
+  ],
+  "commit": "30af06c0a997f8848ceb5017e651dce62d6a7ca8",
+  "device": "desktop-webkit",
+  "media": [
+    {
+      "file": "media/long-h264-eac3.mkv",
+      "sha256": "f148d469083c25cabd514163d6c7aabd6413a6e1021bb5fa0c4d23ee74e6b965",
+      "matchesManifest": false
+    }
+  ]
+}

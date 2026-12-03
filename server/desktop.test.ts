@@ -1,6 +1,7 @@
 import { safe } from '@orpc/client';
 import { afterEach, expect, it } from 'vitest';
-import { OLD_SHELL, start, status, stopAll, until } from './lab-harness.ts';
+import type { LabEvent } from '../ui/events.ts';
+import { OLD_SHELL, SRC, start, status, stopAll, until } from './lab-harness.ts';
 
 afterEach(stopAll);
 
@@ -50,4 +51,48 @@ it('dispatches one test per remote on sim and tags every stored round event', as
   expect(events.filter((e) => e.type === 'test-done')).toHaveLength(5);
   expect(new Set(events.map((e) => e.device))).toEqual(new Set(['desktop-webkit']));
   expect(events.find((e) => e.type === 'screen' && e.phone === 'phone')).toBeUndefined();
+});
+
+it('keeps a desktop test open when its final jump beacon arrives after done', async () => {
+  const l = await start();
+  const id = remoteId(1);
+  await l.phone('awake', { id });
+  const run = await l.ctl.round.start({
+    name: 'late-jump',
+    pages: ['sws/index.html?fake=hang'],
+    sim: true,
+    desktop: [id],
+  });
+  const test = run.tests[0];
+  if (!test) throw new Error('Missing test id');
+  const post = async (event: LabEvent) => {
+    const r = await fetch(`${l.url}/events`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(event),
+    });
+    expect(r.status).toBe(204);
+  };
+  await post({ type: 'test-build', test, build: SRC });
+  await post({ type: 'startup', test, arm: 'sws2', firstFrameMs: 100, duration: 100, jumps: [60], clock: 'presented' });
+  await post({ type: 'test-done', test });
+  expect((await status(l)).round?.running.map((t) => t.test)).toEqual([test]);
+  await post({
+    type: 'jump',
+    test,
+    arm: 'sws2',
+    to: 60,
+    ms: 200,
+    advanceMs: 250,
+    landed: 60,
+    stalled: false,
+    clock: 'presented',
+    wasPaused: false,
+    dropped: 0,
+  });
+  const done = await until(
+    () => status(l),
+    (s) => s.last?.id === run.id,
+  );
+  expect(done.last?.summary[0]).toMatchObject({ firstPicture: 100, typicalJump: 200, failed: 0 });
 });

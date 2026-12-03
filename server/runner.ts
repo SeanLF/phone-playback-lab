@@ -1,9 +1,5 @@
-// Runs a round of test pages on a phone, in plan order, up to `concurrency` at once (server/schedule.ts),
-// inside the server, so abort always reaches it. A test ends with its page's test-done or test-failed, or
-// after pageTimeoutMs; it fails at once if its page is stale (server/build-stamp.ts). If the phone's screen
-// goes off or its remote disconnects or stops answering, the running tests are recorded as interrupted and re-queued at the
-// end, and nothing starts until the phone is back (or the round fails after wakeTimeoutMs). However a
-// round ends, the link is cleared and the phone idled.
+// Schedules tests on one phone or several desktop remotes. A stale page fails at once. Lost phone
+// tests are re-queued until the phone is back. Every ending clears the link and idles the remotes.
 import { randomBytes } from 'node:crypto';
 import { type LabEvent, MAX_DESKTOP_REMOTES, type Stored } from '../ui/events.ts';
 import type { Summary } from '../ui/results-data.ts';
@@ -20,6 +16,12 @@ const CLEAR: Link = { delayMs: 0, jitterMs: 0, slowPct: 0, bwKbps: 0 };
 const newTest = (n: number) => `t${n}-${randomBytes(3).toString('hex')}`;
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const targets = (s: Spec) => s.desktop ?? [s.to];
+
+function missingResults(r: Run, test: string): boolean {
+  const mine = r.events.filter((e) => 'test' in e && e.test === test);
+  const startup = mine.find((e) => e.type === 'startup');
+  return !startup || mine.filter((e) => e.type === 'jump').length < startup.jumps.length;
+}
 
 export function runner(d: RunnerDeps) {
   let active: Run | null = null;
@@ -85,10 +87,21 @@ export function runner(d: RunnerDeps) {
     const stale = stalePage(r.build, r.events, e);
     if (stale && r.running.has(stale.test))
       d.events.record({ type: 'test-failed', test: stale.test, reason: stale.why });
-    if ((e.type === 'test-done' || e.type === 'test-failed') && r.running.has(e.test))
-      end(r, e.test, e.type === 'test-done' ? 'done' : `failed: ${e.reason}`);
+    if (e.type === 'test-failed' && r.running.has(e.test)) end(r, e.test, `failed: ${e.reason}`);
+    if (e.type === 'test-done' || e.type === 'jump' || e.type === 'startup') settleTest(r, e);
     r.poke();
   };
+
+  function settleTest(r: Run, e: Extract<Stored, { type: 'test-done' | 'jump' | 'startup' }>) {
+    const t = r.running.get(e.test);
+    if (!t) return;
+    if (e.type === 'test-done') {
+      t.reportedDone = true;
+      // At most one second for result beacons that reached the server after test-done.
+      t.deadline = Math.min(t.deadline, Date.now() + 1000);
+    }
+    if (t.reportedDone && (!r.spec.desktop || !missingResults(r, e.test))) end(r, e.test, 'done');
+  }
 
   async function startTest(r: Run, test: number, slot: number, now: number): Promise<void> {
     const q = r.queue[test];
@@ -128,9 +141,11 @@ export function runner(d: RunnerDeps) {
   }
 
   const timeOut = (r: Run, now: number) => {
-    for (const [test, t] of r.running)
-      if (t.deadline <= now)
-        d.events.record({ type: 'test-failed', test, reason: `No result within ${d.pageTimeoutMs / 1000} s.` });
+    for (const [test, t] of r.running) {
+      if (t.deadline > now) continue;
+      if (t.reportedDone) end(r, test, 'done');
+      else d.events.record({ type: 'test-failed', test, reason: `No result within ${d.pageTimeoutMs / 1000} s.` });
+    }
   };
 
   // When the loop must look again, unless an event comes first.

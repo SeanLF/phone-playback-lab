@@ -56,7 +56,7 @@ export interface Run {
   // Every test the round will run, in order; a retry is appended. Slots index into it.
   queue: Queued[];
   slots: Slots;
-  running: Map<string, { slot: number; deadline: number }>;
+  running: Map<string, { slot: number; deadline: number; reportedDone?: boolean }>;
   events: Stored[];
   // Since when the phone hasn't been ready (connected, screen kept on); null while it is.
   pausedAt: number | null;
