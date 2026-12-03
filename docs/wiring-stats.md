@@ -1,7 +1,7 @@
 # Wiring the progress ring and stats overlay
 
-The prototype runs at `/stats-demo/`. These notes preserve the proposal from #8. The 2026-12-02 decision in
-`docs/decisions.md` keeps the phone test view to the video and one state line.
+The prototype runs at `/stats-demo/`. These notes preserve the proposal from #8. The phone test view is the video alone; see the
+2026-12-02 entry in `docs/decisions.md` that supersedes the state line.
 
 **spikes/sw-hls/sw.ts**
 - `const stats = new BroadcastChannel('sws-stats')`; timestamps `performance.timeOrigin + performance.now()`.
