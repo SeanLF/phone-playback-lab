@@ -41,12 +41,11 @@ Retired variants: plain `sws2`, `sws1`, `sws2a2`. playsvideo (`current`) gets an
 The board is the queue: GitHub Project #2, waves from blocked-by links, pinned in #31 (`mise run plan-graph`).
 What's ahead, in order:
 
-1. **The library's shape (#46, Sean decides).** Proposed: a small native-first library on upstream
-   Mediabunny with playsvideo's MKV index reader, plan and preroll (MIT, credited); playsvideo stays the
-   fallback player. Two runs settle it, in parallel:
-   - **#15, which codecs repackaging alone covers on the iPhone** (phone round). The worker remuxes every
-     codec and never transcodes; it assumes AC-3, E-AC-3, Opus and FLAC play natively, untested.
-   - **#45, the worker on upstream Mediabunny** (Mac): segments must stay byte-identical.
+1. **Slot a native-HLS mode into playsvideo (#46, leaning yes).** A Service Worker mode between
+   playsvideo's direct and `hls` modes, on current Mediabunny. Settled by #15 (formats2: what repackaging
+   alone plays on the iPhone, `docs/formats.md`) and #45 (the pipeline on Mediabunny 1.66, byte-identical
+   ranges). Next: the proposal on playsvideo (#21), drafted by the lead, posted by Sean; undecodable sound
+   (#47) before the PR.
 2. **Noise floor (#1), then re-baseline on the CC file (#2)**, as desktop rounds first: nothing is
    called settled without them.
 3. Experiments, one challenger at a time: parallel ranges on cellular (#13), rewind cache (#12), pause
