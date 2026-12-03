@@ -8,6 +8,7 @@ import { fmtClock, fmtMs } from './format.ts';
 import { mascotEmpty } from './mascot.ts';
 import type { Bank, BankRound, Finding, Meta, Pool, Summary } from './results-data.ts';
 import { deviceLabel } from './results-data.ts';
+import { sharedLine, variantNames } from './variant-names.ts';
 
 const main = $('main');
 
@@ -24,13 +25,16 @@ const plans = (jumps: number[][]) => jumps.map((j) => j.map(fmtClock).join(', ')
 
 const num = (ms: number | null) => (ms === null ? html`<span class="muted">–</span>` : fmtMs(ms));
 
+// The line under a card's title naming what every variant in it shares, and the table of the variants.
 function table(summary: Summary[], label: string): TemplateResult {
-  return html`<table class="results" aria-label=${label}>
+  const { shared, names } = variantNames(summary.map((s) => armLabel(s.arm)));
+  const line = sharedLine(shared);
+  return html`${line ? html`<p class="meta shared">${line}</p>` : nothing}<table class="results" aria-label=${label}>
     <thead><tr><th scope="col">Variant</th><th scope="col">Runs</th><th scope="col">First picture</th>
       <th scope="col">Typical jump</th><th scope="col">Slowest jump</th><th scope="col">Failed</th></tr></thead>
     <tbody>${summary.map(
       (s) => html`<tr>
-        <th scope="row">${armLabel(s.arm)}</th>
+        <th scope="row" title=${armLabel(s.arm)}>${names.get(armLabel(s.arm))}</th>
         <td>${s.runs}</td>
         <td>${num(s.firstPicture)}</td>
         <td>${num(s.typicalJump)}</td>

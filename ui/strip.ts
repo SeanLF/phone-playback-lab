@@ -17,7 +17,7 @@ function axis(maxS: number): { max: number; ticks: number[] } {
 
 const fmtS = (s: number) => `${Number.isInteger(s) ? s : s.toFixed(1)} s`;
 
-export function strip(vs: VariantStanding[]): TemplateResult {
+export function strip(vs: VariantStanding[], names: ReadonlyMap<string, string> = new Map()): TemplateResult {
   const all = vs.flatMap((v) => v.jumps.map((j) => j.ms / 1000));
   const { max, ticks } = axis(Math.max(1, ...all));
   const x = (s: number) => `${(s / max) * 100}%`;
@@ -33,7 +33,7 @@ export function strip(vs: VariantStanding[]): TemplateResult {
     ${vs.map((v, i) => {
       const y = i * ROW;
       const cy = y + 36;
-      return svg`<text class="label" x="0" y=${y + 18}>${v.label}</text>
+      return svg`<text class="label" x="0" y=${y + 18}><title>${v.label}</title>${names.get(v.label) ?? v.label}</text>
         ${v.jumps.map(
           (j) => svg`<g class="sdot" data-id=${j.id} tabindex="-1">
             <circle class="hit" cx=${x(j.ms / 1000)} cy=${cy} r="10"></circle>

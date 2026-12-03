@@ -41,7 +41,8 @@ const slowNote = (t: TestState, s: TestSummary) =>
     ? `slowest ${fmtMs(s.slowestJump)}`
     : '';
 
-// `shown` is the name after ui/label-fit.ts has shortened it to fit its row; the full name stays in the <title>.
+// `shown` is the name after ui/label-fit.ts has shortened it to fit its row; `names` maps a variant's full
+// label to its short name (ui/variant-names.ts), and the full label stays in the <title>.
 function station(
   t: TestState,
   index: number,
@@ -49,19 +50,21 @@ function station(
   live: LiveStop | null,
   open: boolean,
   shown: ReadonlyMap<string, string>,
+  names: ReadonlyMap<string, string>,
 ): TemplateResult {
   const s = summary(t);
   const sub = stationSub(t, live, open);
   const slow = slowNote(t, s);
   const nameY = sub || slow ? y - 3 : y + 5;
-  const name = `Test ${index + 1} · ${pageLabel(t.page)}`;
+  const full = pageLabel(t.page);
+  const name = `Test ${index + 1} · ${names.get(full) ?? full}`;
   const first = open ? '' : fmtMs(s.firstPicture).replace('–', '');
   return svg`<g class="station ${t.status}" data-id=${t.test} tabindex="0" role="listitem"
       aria-label=${`${name}. ${t.status}.${first ? ` First picture ${first}.` : ''} Typical jump ${fmtMs(s.typicalJump)}, ${s.failed} failed.`}>
     <rect class="hit" x="0" y=${y - ROW.station / 2} width="100%" height=${ROW.station}></rect>
     ${t.status === 'running' ? svg`<circle class="active-ring" cx=${LINE_X} cy=${y} r="11"></circle>` : ''}
     <circle class="dot" cx=${LINE_X} cy=${y} r=${DOT.station}></circle>
-    <text class="name" x=${TEXT_X} y=${nameY}><title>${name}</title>${shown.get(t.test) ?? name}</text>
+    <text class="name" x=${TEXT_X} y=${nameY} data-full=${name}><title>${`Test ${index + 1} · ${full}`}</title>${shown.get(t.test) ?? name}</text>
     ${sub ? svg`<text class="sub" x=${TEXT_X} y=${y + 13}>${sub}</text>` : ''}
     ${cell('first', nameY, first)}
     ${cell('jump', nameY, s.typicalJump === null ? '' : fmtMs(s.typicalJump))}
@@ -137,6 +140,7 @@ export function metro(
   open: string | null,
   now: number,
   shown: ReadonlyMap<string, string> = new Map(),
+  names: ReadonlyMap<string, string> = new Map(),
 ): TemplateResult {
   const marks: TemplateResult[] = [];
   const links: Link[] = [];
@@ -151,7 +155,7 @@ export function metro(
         : ({ state: 'on', at: stamp(t.startedAt), depart: true } as const);
     if (prev) links.push({ d: straight(prev.y, sy), id: `${t.test}>`, ends: [prev.r, DOT.station], ...into });
     const live = liveStop(t, now);
-    marks.push(station(t, index, sy, live, t.test === open, shown));
+    marks.push(station(t, index, sy, live, t.test === open, shown, names));
     y += ROW.station;
     prev = { y: sy, r: DOT.station };
     if (t.test !== open) return;

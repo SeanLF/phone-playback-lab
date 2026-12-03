@@ -9,12 +9,15 @@ import { $ } from './dom.ts';
 import { fmtMs as fmt } from './format.ts';
 import { mascotEmpty } from './mascot.ts';
 import { deviceLabel } from './results-data.ts';
+import { sharedLine, variantNames } from './variant-names.ts';
 
 // A run that produced a time.
 type Timed = Row & { ms: number };
 const timed = (r: Row): r is Timed => r.ms !== null && !r.failed;
 
-const label = armLabel;
+// Each arm's short name (ui/variant-names.ts); set once the round's arms are known.
+let names = new Map<string, string>();
+const label = (arm: string) => names.get(armLabel(arm)) ?? armLabel(arm);
 const sec = (ms: number) => ms / 1000;
 const median = (xs: number[]): number | null => (xs.length ? ssMedian(xs) : null);
 
@@ -91,7 +94,7 @@ function table(rows: Row[], arms: string[]): HTMLElement {
       .map((r) => r.ms);
     const failed = mine.filter((r) => r.failed).length;
     return html`<tr>
-      <th scope="row">${label(arm)}</th><td>${fmt(median(starts))}</td><td>${fmt(median(okJ))}</td>
+      <th scope="row" title=${armLabel(arm)}>${label(arm)}</th><td>${fmt(median(starts))}</td><td>${fmt(median(okJ))}</td>
       <td>${fmt(okJ.length ? Math.max(...okJ) : null)}</td>
       <td class=${failed ? 'bad' : ''}>${failed ? `${failed} of ${mine.length}` : 'None'}</td>
     </tr>`;
@@ -127,6 +130,9 @@ async function main() {
   const arms = [...new Set(data.rows.map((r) => r.arm))].sort((a, b) =>
     a === 'current' ? -1 : b === 'current' ? 1 : a.localeCompare(b),
   );
+  const named = variantNames(arms.map(armLabel));
+  names = named.names;
+  $('#shared').textContent = sharedLine(named.shared);
   const n = (k: string) => data.rows.filter((r) => r.kind === k).length;
   const device = data.device === undefined ? [] : [deviceLabel(data.device)];
   $('#meta').textContent = [...device, `${arms.length} variants`, `${n('start')} runs`, `${n('seek')} jumps`].join(

@@ -10,6 +10,7 @@ import { poseLine, roundMood } from './mood.ts';
 import { progress, type RoundState } from './round.ts';
 import { standings, type VariantStanding } from './standings.ts';
 import { strip } from './strip.ts';
+import { sharedLine, variantNames } from './variant-names.ts';
 
 const compareHref = (data?: string) => (data ? `/compare/?data=${encodeURIComponent(data)}` : '/compare/');
 
@@ -20,7 +21,7 @@ export const timeLeft = (ms: number | null): string => {
     : `About ${Math.round(ms / 60_000)} min left`;
 };
 
-function header(r: RoundState, left: string): TemplateResult {
+function header(r: RoundState, left: string, shared: string): TemplateResult {
   const p = progress(r);
   const { pose } = roundMood(p);
   const failed = p.failedRuns ? html` · <span class="bad">${p.failedRuns} failed</span>` : nothing;
@@ -31,7 +32,7 @@ function header(r: RoundState, left: string): TemplateResult {
   const pct = Math.round(p.fraction * 100);
   return html`<header class="head">
     <div class="round-heading">
-      <div><h1>${r.label}</h1><p class="meta">${where}</p></div>
+      <div><h1>${r.label}</h1>${shared ? html`<p class="meta">${shared}</p>` : nothing}<p class="meta">${where}</p></div>
       ${mascot(pose, p.ended ? 88 : 52)}
     </div>
     <div class=${`bar ${p.ended ? 'ended' : ''}`} role="progressbar" aria-label="Round progress" aria-valuemin="0"
@@ -40,9 +41,9 @@ function header(r: RoundState, left: string): TemplateResult {
   </header>`;
 }
 
-function standingRow(v: VariantStanding, showFastest: boolean): TemplateResult {
+function standingRow(v: VariantStanding, showFastest: boolean, names: ReadonlyMap<string, string>): TemplateResult {
   return html`<tr>
-    <th scope="row">${v.label}${showFastest ? html`<span class="tag" ?data-fastest=${v.fastest}>Fastest jumps</span>` : nothing}</th>
+    <th scope="row" title=${v.label}>${names.get(v.label) ?? v.label}${showFastest ? html`<span class="tag" ?data-fastest=${v.fastest}>Fastest jumps</span>` : nothing}</th>
     <td>${v.runs}<span class="muted"> of ${v.planned}</span></td>
     <td class=${v.firstPicture === null ? 'muted' : ''}>${fmtMs(v.firstPicture)}</td>
     <td class=${v.typicalJump === null ? 'muted' : ''}>${fmtMs(v.typicalJump)}</td>
@@ -51,11 +52,14 @@ function standingRow(v: VariantStanding, showFastest: boolean): TemplateResult {
   </tr>`;
 }
 
-const standingsTable = (vs: VariantStanding[]) => html`<section class="card standings" aria-label="Variants">
+const standingsTable = (
+  vs: VariantStanding[],
+  names: ReadonlyMap<string, string>,
+) => html`<section class="card standings" aria-label="Variants">
   <table class="results">
     <thead><tr><th scope="col">Variant</th><th scope="col">Runs</th><th scope="col">First picture</th>
       <th scope="col">Typical jump</th><th scope="col">Slowest jump</th><th scope="col">Failed</th></tr></thead>
-    <tbody>${vs.map((v) => standingRow(v, vs.length > 1))}</tbody>
+    <tbody>${vs.map((v) => standingRow(v, vs.length > 1, names))}</tbody>
   </table>
 </section>`;
 
@@ -68,12 +72,13 @@ export function roundView(
 ): TemplateResult {
   const vs = standings(r);
   const any = vs.some((v) => v.jumps.length);
-  return html`${header(r, left)}${standingsTable(vs)}
+  const { shared, names } = variantNames(vs.map((v) => v.label));
+  return html`${header(r, left, sharedLine(shared))}${standingsTable(vs, names)}
     <div class="split">
-      <section class="card line" aria-label="Tests in run order">${metro(r, open, now, shown)}</section>
+      <section class="card line" aria-label="Tests in run order">${metro(r, open, now, shown, names)}</section>
       <section class="card jumps" aria-labelledby="jumps-h">
         <h2 id="jumps-h">Jump times</h2>
-        ${any ? strip(vs) : html`<p class="empty">None yet</p>`}
+        ${any ? strip(vs, names) : html`<p class="empty">None yet</p>`}
       </section>
     </div>`;
 }

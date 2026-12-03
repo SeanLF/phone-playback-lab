@@ -1,5 +1,5 @@
 // Shortens each station's name on the metro line so it ends 16 px before the nearest number of its row.
-// The full name stays in the station's <title>, which is where the page reads it from. The widths are
+// The full text is in the name's data-full attribute, where the page reads it from; the <title> holds the full variant label. The widths are
 // measured on the page's own text, so this runs after each render and again on resize (ui/run.ts).
 const GAP = 16;
 const SVG = 'http://www.w3.org/2000/svg';
@@ -9,7 +9,7 @@ export function fitNames(root: Element): Map<string, string> {
   const trims = new Map<string, string>();
   for (const row of root.querySelectorAll<SVGGElement>('.station[data-id]')) {
     const name = row.querySelector<SVGTextElement>('text.name');
-    const full = row.querySelector('title')?.textContent;
+    const full = name?.dataset['full'];
     if (!name || !full) continue;
     const edges = [...row.querySelectorAll<SVGTextElement>('text.num')]
       .map((n) => n.getBBox())
