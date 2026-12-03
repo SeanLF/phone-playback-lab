@@ -6,6 +6,7 @@ import { type Browser, chromium, type Page, webkit } from 'playwright';
 import { PNG } from 'pngjs';
 import { checkRemoteHandoff } from './check-remote-handoff.ts';
 import { checkTestPage } from './check-test-page.ts';
+import { checkMascots } from './check-mascots.ts';
 
 const port = Number(process.env['LAB_PORT'] || 47699);
 const ctlPort = Number(process.env['LAB_CTL_PORT'] || 47700);
@@ -53,7 +54,7 @@ async function fresh(page: Page, path: string, scheme: Scheme, name: string): Pr
   const compare = path === '/compare/';
   const response = await page.goto(origin + path + (compare ? '?data=2026-12-02-diag14' : ''));
   if (!response?.ok()) throw new Error(`${path} returned ${response?.status()}`);
-  if (path === '/run/') await page.getByRole('heading', { name: 'No round running' }).waitFor();
+  if (path === '/run/') await page.getByRole('heading', { name: 'Ready' }).waitFor();
   if (compare) {
     await page.locator('caption').waitFor({ state: 'attached' });
     // A clipped caption has a layout box and is still exposed to screen readers.
@@ -248,6 +249,11 @@ try {
   const browser = chrome ? await chromium.launch({ channel: 'chrome' }) : await webkit.launch();
   console.log(`Checking ${chrome ? 'Chrome' : 'WebKit'} ${browser.version()}`);
   try {
+    await checkMascots(
+      browser,
+      viewports.flatMap((viewport) => (['light', 'dark'] as const).map((colorScheme) => ({ viewport, colorScheme }))),
+      join(output, 'mascot'),
+    );
     for (const viewport of viewports) {
       await checkSwitch(browser, viewport);
       await checkReload(browser, viewport, 'dark', viewport.width === 390 ? 'frame' : 'state');

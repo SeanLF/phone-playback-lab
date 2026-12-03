@@ -4,7 +4,9 @@
 import { html, nothing, type TemplateResult } from 'lit-html';
 import { styleMap } from 'lit-html/directives/style-map.js';
 import { fmtMs } from './format.ts';
+import { mascot } from './mascot.ts';
 import { metro } from './metro.ts';
+import { poseLine, roundMood } from './mood.ts';
 import { progress, type RoundState } from './round.ts';
 import { standings, type VariantStanding } from './standings.ts';
 import { strip } from './strip.ts';
@@ -20,15 +22,18 @@ export const timeLeft = (ms: number | null): string => {
 
 function header(r: RoundState, left: string): TemplateResult {
   const p = progress(r);
+  const { pose } = roundMood(p);
   const failed = p.failedRuns ? html` · <span class="bad">${p.failedRuns} failed</span>` : nothing;
   const count = `${p.total} ${p.total === 1 ? 'test' : 'tests'}`;
-  const where = html`${p.ended ? `Done · ${count}` : p.test ? count : `${count} planned`}${failed}${
+  const where = html`<span>${poseLine[pose]}</span> · ${p.ended || p.test ? count : `${count} planned`}${failed}${
     left ? ` · ${left}` : ''
   }`;
   const pct = Math.round(p.fraction * 100);
   return html`<header class="head">
-    <h1>${r.label}</h1>
-    <p class="meta">${where}</p>
+    <div class="round-heading">
+      <div><h1>${r.label}</h1><p class="meta">${where}</p></div>
+      ${mascot(pose, p.ended ? 88 : 52)}
+    </div>
     <div class=${`bar ${p.ended ? 'ended' : ''}`} role="progressbar" aria-label="Round progress" aria-valuemin="0"
       aria-valuemax="100" aria-valuenow=${pct}><i style=${styleMap({ transform: `scaleX(${p.fraction})` })}></i></div>
     ${p.ended ? html`<a class="go" href=${compareHref(r.round)}>Compare the results</a>` : nothing}
@@ -68,8 +73,10 @@ export function roundView(r: RoundState, open: string | null, now: number, left:
 }
 
 export function noRound(last: { label: string } | null): TemplateResult {
-  return html`<header class="head">
-    <h1>No round running</h1>
+  const { pose } = roundMood(null);
+  return html`<header class="head mascot-empty">
+    ${mascot(pose, 192)}
+    <h1>${poseLine[pose]}</h1>
     <p class="meta">Start one with <code>node tools/run.ts</code>.</p>
     ${last ? html`<a class="go" href=${compareHref()}>Last results: ${last.label}</a>` : nothing}
   </header>`;

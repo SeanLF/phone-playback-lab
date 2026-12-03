@@ -3,7 +3,7 @@
 // it blinks now and then; poses cross-fade, and with reduced motion they swap and it doesn't blink.
 import { $ } from './dom.ts';
 import type { Stored } from './events.ts';
-import { type Mood, mood, type Pose } from './mood.ts';
+import { type Mood, mood, poseLine } from './mood.ts';
 import { type RoundState, reduce } from './round.ts';
 
 const say = $('#say');
@@ -14,14 +14,6 @@ const poses = new Map(
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 const since = Date.now();
 
-const LINE: Record<Pose, string> = {
-  measuring: 'Testing',
-  cheer: 'Round done',
-  worried: 'Round done',
-  idle: 'Ready',
-  sleep: 'Ready',
-};
-
 let round: RoundState | null = null;
 let shown: Mood | null = null;
 let changeTimer = 0;
@@ -30,7 +22,7 @@ let blinkTimer = 0;
 function show(m: Mood): void {
   for (const [pose, img] of poses) img.classList.toggle('on', pose === m.pose);
   if (shown?.pose === m.pose && shown.failed === m.failed) return;
-  const line = LINE[m.pose];
+  const line = poseLine[m.pose];
   say.textContent = line;
   if (m.failed)
     say.append(

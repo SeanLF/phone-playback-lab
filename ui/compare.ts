@@ -8,6 +8,7 @@ import type { Dataset, Row } from './data.ts';
 import { $ } from './dom.ts';
 import { fmtMs as fmt } from './format.ts';
 import { deviceLabel } from './results-data.ts';
+import { mascotEmpty } from './mascot.ts';
 
 // A run that produced a time.
 type Timed = Row & { ms: number };
@@ -107,10 +108,22 @@ function table(rows: Row[], arms: string[]): HTMLElement {
 }
 
 async function main() {
-  const name = new URLSearchParams(location.search).get('data') || 'latest';
-  const data: Dataset = await (await fetch(`/data/${encodeURIComponent(name)}.json`, { cache: 'no-store' })).json();
+  const requested = new URLSearchParams(location.search).get('data');
+  const name = requested || 'latest';
+  const response = await fetch(`/data/${encodeURIComponent(name)}.json`, { cache: 'no-store' });
+  const out = $('#charts');
+  if (response.status === 404) {
+    render(mascotEmpty(requested ? 'No results for this round.' : 'No results yet.'), out);
+    return;
+  }
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const data: Dataset = await response.json();
   document.title = `Compare: ${data.label}`;
   $('#title').textContent = data.label;
+  if (data.rows.length === 0) {
+    render(mascotEmpty('No results yet.'), out);
+    return;
+  }
   const arms = [...new Set(data.rows.map((r) => r.arm))].sort((a, b) =>
     a === 'current' ? -1 : b === 'current' ? 1 : a.localeCompare(b),
   );
@@ -119,7 +132,6 @@ async function main() {
   $('#meta').textContent = [...device, `${arms.length} variants`, `${n('start')} runs`, `${n('seek')} jumps`].join(
     ' · ',
   );
-  const out = $('#charts');
   for (const [kind, title] of [
     ['seek', 'Jump time'],
     ['start', 'First picture'],

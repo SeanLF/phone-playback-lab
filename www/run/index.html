@@ -9,6 +9,7 @@
 <link rel="apple-touch-icon" href="/brand/redpanda/apple-touch-icon-180.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="stylesheet" href="/lab.css">
+<link rel="stylesheet" href="/mascot.css">
 <title>Live run</title>
 <style>
   :root {
@@ -19,10 +20,12 @@
   body { padding-top: calc(env(safe-area-inset-top, 0px) + 24px); }
   main { max-width: 1120px; margin: 0 auto; transition: opacity 200ms ease; }
   main.stale { opacity: 0.6; }
-  .head h1 { margin: 0; font-size: 24px; letter-spacing: -0.01em; }
+  .head h1 { margin: 0; font-size: 24px; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+  .round-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; }
   .meta { color: var(--muted); margin: 4px 0 0; font-size: 13px; font-variant-numeric: tabular-nums; }
   .go { display: inline-block; margin-top: 12px; color: var(--line); font-weight: 600; text-decoration: none; }
   .go::after { content: " ›"; }
+  main > .mascot-empty + .go { display: table; margin: 0 auto; }
   @media (hover: hover) and (pointer: fine) { .go:hover { text-decoration: underline; } }
   .bad { color: var(--bad); fill: var(--bad); }
   .muted { color: var(--muted); fill: var(--muted); }

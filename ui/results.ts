@@ -5,6 +5,7 @@ import { html, nothing, render, type TemplateResult } from 'lit-html';
 import { armLabel } from './arms.ts';
 import { $ } from './dom.ts';
 import { fmtClock, fmtMs } from './format.ts';
+import { mascotEmpty } from './mascot.ts';
 import type { Bank, BankRound, Finding, Meta, Pool, Summary } from './results-data.ts';
 import { deviceLabel } from './results-data.ts';
 
@@ -83,7 +84,7 @@ function view(b: Bank): TemplateResult {
   const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
   return html`<header class="head">
       <h1>Results</h1>
-      <p class="meta">${count(b.rounds.length, 'round')} · pooled only across the same media, link and jumps</p>
+      ${b.rounds.length ? html`<p class="meta">${count(b.rounds.length, 'round')} · pooled only across the same media, link and jumps</p>` : nothing}
       <a class="go" href="/run/">Live run</a>
     </header>
     <section aria-labelledby="settled-h">
@@ -104,7 +105,7 @@ function view(b: Bank): TemplateResult {
     }
     <section aria-labelledby="rounds-h">
       <h2 id="rounds-h">Rounds, newest first</h2>
-      ${b.rounds.length ? b.rounds.map(roundCard) : html`<p class="card empty">No round banked yet.</p>`}
+      ${b.rounds.length ? b.rounds.map(roundCard) : mascotEmpty('No round banked yet.')}
     </section>`;
 }
 
