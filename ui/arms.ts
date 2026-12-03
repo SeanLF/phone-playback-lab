@@ -1,6 +1,18 @@
 // Human names for the variants under test, in one place: the live run page, the comparison page, the
 // phone's pill and tools/ all name a variant the same way. One form everywhere. Pure: no DOM.
 
+import { DEFAULT_SRC } from './test-media.ts';
+
+// A page that plays another file than the default adds it to its arm id, so rounds over different files never blend
+// (/compare/, the results): `-src.fmt-hevc-aac.mkv`. Ids allow letters, digits, _ . - only (ui/events.ts Id), at most 64.
+const SRC_SUFFIX = /-src\.[\w.-]+$/;
+function srcSuffix(q: URLSearchParams): string {
+  const src = q.get('src');
+  if (!src || src === DEFAULT_SRC) return '';
+  const file = (src.split('/').pop() ?? '').replace(/[^\w.-]/g, '_');
+  return file ? `-src.${file}`.slice(0, 40) : '';
+}
+
 // Ids stay as stored (current, psv); only the names are human.
 const PLAYERS_BY_ARM: Record<string, string> = {
   current: 'playsvideo',
@@ -42,7 +54,14 @@ function customLabel(arm: string): string | null {
   return names.length ? [base, ...names].join(', ') : null;
 }
 
+// An arm id in words: its variant, then the file when the id names one.
 export function armLabel(arm: string): string {
+  const src = SRC_SUFFIX.exec(arm)?.[0];
+  if (!src) return variantLabel(arm);
+  return `${variantLabel(arm.slice(0, -src.length))}, file ${src.slice('-src.'.length)}`;
+}
+
+function variantLabel(arm: string): string {
   const named = PLAYERS_BY_ARM[arm];
   if (named) return named;
   const m = SWS.exec(arm);
@@ -90,16 +109,20 @@ export function swsArm(q: URLSearchParams, frameless = q.get('frame') === '0'): 
   const bw = q.get('bw');
   const chain = q.get('chain') === '0' ? '' : '-chain';
   const custom = q.get('arm');
+  const src = srcSuffix(q);
   if (custom)
-    return `${custom}${early ? '-index-early' : ''}${q.get('pre0') === '1' ? '-pre0' : ''}${frameless ? '-frameless' : ''}${chain}`;
-  return `sws${q.get('seg') ?? 2}${flag('exact', 'x')}${tail}${flag('stream', 's')}${early}${flag('pre0', 'p')}${ahead > 0 ? `a${ahead}` : ''}${bw ? `bw${bw}` : ''}${frameless ? '-frameless' : ''}${chain}`;
+    return `${custom}${early ? '-index-early' : ''}${q.get('pre0') === '1' ? '-pre0' : ''}${frameless ? '-frameless' : ''}${chain}${src}`;
+  return `sws${q.get('seg') ?? 2}${flag('exact', 'x')}${tail}${flag('stream', 's')}${early}${flag('pre0', 'p')}${ahead > 0 ? `a${ahead}` : ''}${bw ? `bw${bw}` : ''}${frameless ? '-frameless' : ''}${chain}${src}`;
 }
+
+// The direct page's arm (ui/direct.ts reports it, the page list predicts it).
+export const directArm = (q: URLSearchParams): string => `${q.get('arm') || 'direct-chain'}${srcSuffix(q)}`;
 
 const PAGES: Record<string, (q: URLSearchParams) => string> = {
   sws: (q) => swsArm(q),
   psvm: (q) => q.get('arm') || 'psv',
   // ui/direct.ts: the file as it is, timed from the frame-callback chain (a custom arm's words say so).
-  direct: (q) => q.get('arm') || 'direct-chain',
+  direct: directArm,
 };
 
 // The arm a test page (sws/index.html?seg=2) will report, as far as its URL tells; its startup event

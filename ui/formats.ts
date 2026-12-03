@@ -51,11 +51,12 @@ export function formatPage(f: Format): string {
 export const matrixPages = (): string[] => [...formats('mkv'), ...formats('mp4')].map(formatPage);
 
 // unmeasured: a picture, and the browser has no audio counter, so nothing says whether the sound decoded.
-export type Verdict = 'plays' | 'picture only' | 'sound only' | 'fails' | 'hangs' | 'unmeasured';
+export type Verdict = 'plays' | 'picture only' | 'sound only' | 'fails' | 'hangs' | 'unmeasured' | 'not run';
 
 export interface Observed {
-  // The video raised an error, or the test failed.
-  error: boolean;
+  // Why the test failed (its test-failed reason), or null when it did not. Only some reasons say anything about the
+  // file: see classify.
+  failure: string | null;
   // A first picture reached the screen (the startup's frame callback fired).
   picture: boolean;
   // Bytes the decoders have produced (webkitVideoDecodedByteCount, webkitAudioDecodedByteCount); null where the browser
@@ -67,13 +68,18 @@ export interface Observed {
 }
 
 /**
- * One word for a test. An error is `fails`. Nothing decoded and no error is `hangs` (it never started). Picture
+ * One word for a test, from how it failed when it did. The reasons the lab itself writes: "video N …" (the video
+ * element's error, ui/sws.ts) is `fails`; "No result within …" (the runner's timeout, server/runner.ts) is `hangs`;
+ * "Not run: …" (the runner never started it) is `not run`. Any other reason (the page threw) says nothing about the
+ * file, so the evidence decides, as for a test that did not fail. Nothing decoded and no failure is `hangs`. Picture
  * without decoded audio is `picture only`, audio without picture `sound only`; both is `plays`, unless a jump
  * failed after it, which is `hangs` (it started, then stopped). With no audio counter at all, a picture that held is
  * `unmeasured`, never `plays` or `picture only`.
  */
 export function classify(o: Observed): Verdict {
-  if (o.error) return 'fails';
+  if (o.failure?.startsWith('Not run:')) return 'not run';
+  if (o.failure?.startsWith('video ')) return 'fails';
+  if (o.failure?.startsWith('No result within')) return 'hangs';
   const picture = o.picture || (o.videoBytes ?? 0) > 0;
   const sound = (o.audioBytes ?? 0) > 0;
   if (!picture && !sound) return 'hangs';
@@ -88,7 +94,7 @@ function observed(t: TestState): Observed | null {
   const all = stops(t);
   if (!t.startup && !t.decode && t.status !== 'failed') return null;
   return {
-    error: t.status === 'failed',
+    failure: t.status === 'failed' ? (t.reason ?? '') : null,
     picture: t.startup !== null && t.startup.firstFrameMs !== null && t.startup.firstFrameMs >= 0,
     audioBytes: t.decode?.audioBytes ?? null,
     videoBytes: t.decode?.videoBytes ?? null,
@@ -102,7 +108,7 @@ export const fileOfPage = (page: string): string | null =>
 
 export interface Row {
   file: string;
-  verdict: Verdict | 'not run';
+  verdict: Verdict;
   firstPictureMs: number | null;
   audioBytes: number | null;
   videoBytes: number | null;

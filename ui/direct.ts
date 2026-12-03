@@ -2,6 +2,7 @@
 // what sws/index.html does to a Matroska file: if an MP4 of the same codecs plays here but not there (or the
 // other way round), the worker is what changed it. Timed with the same measure() as every other page.
 //   ?src=media/FILE  the file (default: the default test file)   ?seeks=a,b  where to jump   ?muted=0  sound on
+import { directArm } from './arms.ts';
 import { $ } from './dom.ts';
 import { startChain } from './frame-chain.ts';
 import { measure } from './measure.ts';
@@ -42,7 +43,7 @@ const t0 = performance.now();
 v.src = media.href;
 v.play().catch((e: Error) => report.log(`play() ${e.name}`));
 measure(v, {
-  arm: q.get('arm') || 'direct-chain',
+  arm: directArm(q),
   startT0: t0,
   seeks: askedJumps(q),
   log: report.log,

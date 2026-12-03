@@ -1,3 +1,4 @@
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { LabEvent } from './events.ts';
 import {
@@ -14,7 +15,7 @@ import {
 } from './formats.ts';
 import { reduce } from './round.ts';
 
-const seen: Observed = { error: false, picture: true, audioBytes: 90_000, videoBytes: 4_000_000, failedJumps: 0 };
+const seen: Observed = { failure: null, picture: true, audioBytes: 90_000, videoBytes: 4_000_000, failedJumps: 0 };
 
 describe('classify', () => {
   it('plays: a picture and decoded sound, every jump resumed', () => {
@@ -33,13 +34,56 @@ describe('classify', () => {
   it('a decoded video byte count shows a picture even when no frame callback fired (#29)', () => {
     expect(classify({ ...seen, picture: false })).toBe('plays');
   });
-  it('fails on an error, whatever decoded before it', () => {
-    expect(classify({ ...seen, error: true })).toBe('fails');
-    expect(classify({ error: true, picture: false, audioBytes: null, videoBytes: null, failedJumps: 0 })).toBe('fails');
+  it('fails on the video error, whatever decoded before it', () => {
+    expect(classify({ ...seen, failure: 'video 3 Media failed to decode' })).toBe('fails');
+  });
+  it('hangs on the runner timeout and is not run when the runner never started it, whatever the evidence', () => {
+    expect(classify({ ...seen, failure: 'No result within 90 s.' })).toBe('hangs');
+    expect(classify({ ...seen, failure: 'Not run: the phone went away' })).toBe('not run');
+  });
+  it('lets the evidence decide when the page threw for some other reason', () => {
+    expect(classify({ ...seen, failure: 'TypeError: x is undefined', failedJumps: 2 })).toBe('hangs');
+    expect(classify({ ...seen, failure: 'TypeError: x is undefined', audioBytes: 0 })).toBe('picture only');
   });
   it('hangs when nothing decoded and nothing errored, or when it played and a jump never resumed', () => {
-    expect(classify({ error: false, picture: false, audioBytes: 0, videoBytes: 0, failedJumps: 0 })).toBe('hangs');
+    expect(classify({ failure: null, picture: false, audioBytes: 0, videoBytes: 0, failedJumps: 0 })).toBe('hangs');
     expect(classify({ ...seen, failedJumps: 1 })).toBe('hangs');
+  });
+});
+
+describe('classify, over reasons and evidence', () => {
+  const evidence = fc.record({
+    picture: fc.boolean(),
+    audioBytes: fc.option(fc.nat(), { nil: null }),
+    videoBytes: fc.option(fc.nat(), { nil: null }),
+    failedJumps: fc.nat({ max: 4 }),
+  });
+  const suffix = fc.string({ maxLength: 40 });
+  const other = fc.string({ maxLength: 60 }).filter((r) => !/^(video |No result within|Not run:)/.test(r));
+  it("the lab's own reasons decide by their prefix alone", () => {
+    fc.assert(
+      fc.property(evidence, suffix, (e, x) => {
+        expect(classify({ ...e, failure: `video ${x}` })).toBe('fails');
+        expect(classify({ ...e, failure: `No result within ${x}` })).toBe('hangs');
+        expect(classify({ ...e, failure: `Not run: ${x}` })).toBe('not run');
+      }),
+    );
+  });
+  it('any other reason gives the verdict the evidence gives alone', () => {
+    fc.assert(
+      fc.property(evidence, other, (e, why) => {
+        expect(classify({ ...e, failure: why })).toBe(classify({ ...e, failure: null }));
+      }),
+    );
+  });
+  it('plays needs a picture, decoded audio and no failed jump, and nothing else gives it', () => {
+    fc.assert(
+      fc.property(evidence, fc.option(other, { nil: null }), (e, why) => {
+        const sound = (e.audioBytes ?? 0) > 0;
+        const picture = e.picture || (e.videoBytes ?? 0) > 0;
+        expect(classify({ ...e, failure: why }) === 'plays').toBe(picture && sound && e.failedJumps === 0);
+      }),
+    );
   });
 });
 

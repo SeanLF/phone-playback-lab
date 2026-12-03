@@ -73,8 +73,8 @@ describe('arm identity', () => {
   });
 
   it('names the direct page as the arm it reports, in words', () => {
-    expect(pageArm('direct/index.html?src=media/x.mp4&seeks=20,40')).toBe('direct-chain');
-    expect(pageLabel('direct/index.html?src=media/x.mp4&seeks=20,40')).toBe('direct, frame-callback chain');
+    expect(pageArm('direct/index.html?src=media/x.mp4&seeks=20,40')).toBe('direct-chain-src.x.mp4');
+    expect(pageLabel('direct/index.html?src=media/x.mp4&seeks=20,40')).toBe('direct, frame-callback chain, file x.mp4');
   });
 
   it('labels a test from its recorded arm id, whatever page it was asked for', () => {
@@ -109,5 +109,38 @@ describe('arm identity', () => {
         expect(has(label, 'no iframe')).toBe(f.frameless);
       }),
     );
+  });
+});
+
+describe('a page that plays another file', () => {
+  const file = fc.stringMatching(/^[a-z0-9-]{1,20}\.(mkv|mp4)$/);
+  const pages = (src: string) => [
+    `sws/index.html?seg=2&exact=1&tail=exact&index=early&src=media/${src}`,
+    `direct/index.html?src=media/${src}&seeks=20,40`,
+  ];
+  it('gets an arm id of its own: pages differing only in src never share one', () => {
+    fc.assert(
+      fc.property(file, file, (a, b) => {
+        fc.pre(a !== b);
+        for (const i of [0, 1]) expect(pageArm(pages(a)[i] as string)).not.toBe(pageArm(pages(b)[i] as string));
+      }),
+    );
+  });
+  it('keeps its id a valid event id and names the file in words', () => {
+    fc.assert(
+      fc.property(file, (a) => {
+        for (const page of pages(a)) {
+          expect(pageArm(page)).toMatch(/^[\w.-]{1,64}$/);
+          expect(pageLabel(page)).toContain(`file ${a}`);
+        }
+      }),
+    );
+  });
+  it('leaves the default file, and a page without src, with the ids banked rounds hold', () => {
+    expect(pageArm('sws/index.html?seg=2&exact=1&tail=exact&index=early')).toBe('sws2xte-chain');
+    expect(pageArm('sws/index.html?seg=2&exact=1&tail=exact&index=early&src=media/long-h264-eac3.mkv')).toBe(
+      'sws2xte-chain',
+    );
+    expect(pageArm('direct/index.html')).toBe('direct-chain');
   });
 });

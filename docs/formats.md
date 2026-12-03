@@ -24,17 +24,21 @@ node tools/formats-report.ts runs/formats1.jsonl      # the rows below, as Markd
 
 ## Telling sound from silence
 
+Each matrix page's arm id names its file (`sws2xte-chain-src.fmt-hevc-aac.mkv`, `direct-chain-src.fmt-hevc-aac.mp4`), so /compare/ and the results keep the files apart.
+
 A first picture does not say the audio decoded. Each test page reads Safari's `webkitAudioDecodedByteCount`,
 `webkitVideoDecodedByteCount` and `audioTracks.length` once, after the first 2.5 s of play, and sends them as a `decode`
 event (`ui/decode-sample.ts`). `classify` (`ui/formats.ts`) turns a test into one word:
 
 | Word | When |
 |---|---|
-| fails | the video raised an error or the test failed |
-| hangs | nothing decoded and no error (no first picture within 45 s), or both decoded but a jump never showed a picture or never resumed |
+| fails | the test failed with the video's own error (reason starts `video `) |
+| hangs | the runner's timeout (`No result within`), or nothing decoded and no failure (no first picture within 45 s), or both decoded but a jump never showed a picture or never resumed |
+| not run | the runner never started it (`Not run:`), or the test said nothing |
 | picture only | a first picture (or video bytes) and no decoded audio bytes |
 | sound only | decoded audio bytes and no picture and no decoded video bytes |
 | plays | picture and decoded audio bytes, and every jump resumed |
+| (any other failure reason) | the page threw: says nothing about the file, so the evidence decides as for a test that did not fail |
 | unmeasured | a picture, and the browser has no audio counter, so nothing says whether the sound decoded |
 
 Desktop WebKit under Playwright has neither counter (`formats-desk1`), so its rows read `unmeasured`: the harness
