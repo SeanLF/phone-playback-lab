@@ -41,10 +41,19 @@ Retired variants: plain `sws2`, `sws1`, `sws2a2`. playsvideo (`current`) gets an
 The board is the queue: GitHub Project #2, waves from blocked-by links, pinned in #31 (`mise run plan-graph`).
 What's ahead, in order:
 
-1. **#29: the lab's per-jump frame request lost callbacks after seeks (desktop WebKit almost always, iPhone sometimes); jumps are now timed from one running chain (chain-dsk1, chain-ph2). Watch for any jump without a picture under the chain: that would be the real bug.**
-2. **Noise floor (#1), then re-baseline on the CC file (#2).**
-3. Experiments, one challenger at a time: startup (#10), pause and resume (#11), rewind cache (#12),
-   parallel ranges on cellular (#13).
+1. **The library's shape (#46, Sean decides).** Proposed: a small native-first library on upstream
+   Mediabunny with playsvideo's MKV index reader, plan and preroll (MIT, credited); playsvideo stays the
+   fallback player. Two runs settle it, in parallel:
+   - **#15, which codecs repackaging alone covers on the iPhone** (phone round). The worker remuxes every
+     codec and never transcodes; it assumes AC-3, E-AC-3, Opus and FLAC play natively, untested.
+   - **#45, the worker on upstream Mediabunny** (Mac): segments must stay byte-identical.
+2. **Noise floor (#1), then re-baseline on the CC file (#2)**, as desktop rounds first: nothing is
+   called settled without them.
+3. Experiments, one challenger at a time: parallel ranges on cellular (#13), rewind cache (#12), pause
+   and resume (#11).
+
+Jump times are trustworthy again: the lost frames of #29 were the lab's per-jump frame request, and
+jumps are timed from one running frame-callback chain since 3 Dec (chain-dsk1, chain-ph2).
 
 iPhone rounds run one test at a time: Safari plays only one of several videos (round conc1, #5).
 
@@ -52,6 +61,7 @@ Product polish runs in parallel, file-disjoint: loading ring and stats (#8), fra
 
 ## Waiting on Sean
 
+- **The library's shape (#46)**, once #15 and #45 report.
 - **WebKit bug reports** (AV1 in fMP4 via MSE on iPhone; MSE `presentationTime` clock): drafts ready.
 - **Port the small index read to playsvideo (#19)** and **lean on the native player first (#21):** playsvideo
   makes the same 4 MiB read today; the option is uncommitted in a local playsvideo working copy.
