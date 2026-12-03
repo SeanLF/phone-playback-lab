@@ -47,7 +47,7 @@ describe('pill', () => {
       [0, plan],
       [1, { type: 'test-start', test: 'a1' }],
     ]);
-    expect(pill(r, T0)).toMatchObject({ text: 'Test 1 of 2 · playsvideo · Starting' });
+    expect(pill(r, T0)).toMatchObject({ text: 'Test 1 of 2 · Starting' });
     expect(
       pill(
         fold([
@@ -58,7 +58,7 @@ describe('pill', () => {
         T0,
       ),
     ).toMatchObject({
-      text: 'Test 1 of 2 · playsvideo · Jump 1 of 2',
+      text: 'Test 1 of 2 · Jump 1 of 2',
     });
   });
 
@@ -69,7 +69,7 @@ describe('pill', () => {
       [2, startup],
       [3, { type: 'test-start', test: 'b1' }],
     ]);
-    expect(pill(r, T0)).toMatchObject({ text: 'Test 2 of 2 · Safari · 2 running' });
+    expect(pill(r, T0)).toMatchObject({ text: 'Test 2 of 2 · 2 running' });
   });
 
   it('says Done with the run count, and failures only when there are some', () => {

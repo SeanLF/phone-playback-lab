@@ -1,5 +1,4 @@
 // What the phone's pill says about a round (ui/remote.ts draws it). Pure: no DOM; times are epoch ms.
-import { pageLabel } from './arms.ts';
 import { progress, type RoundState } from './round.ts';
 
 // How long a finished round's result stays on the pill before it goes back to Ready.
@@ -25,7 +24,6 @@ export function pill(r: RoundState, now: number): Pill {
     return { state: 'done', text: `Done · ${p.total} runs`, failed: p.failedRuns, until: end + DONE_FOR_MS };
   }
   if (p.test === 0) return { state: 'running', text: `${p.total} tests planned`, fraction: p.fraction };
-  const t = r.tests[p.test - 1];
   // With tests at once, the latest one's step would mislead: say how many run instead.
   const step =
     p.running > 1
@@ -35,9 +33,10 @@ export function pill(r: RoundState, now: number): Pill {
         : p.jump < p.jumps
           ? `Jump ${p.jump + 1} of ${p.jumps}`
           : 'Finishing';
+  // Not the test's variant: its name is too long for the phone's pill, and the Mac's live run page shows it.
   return {
     state: 'running',
-    text: `Test ${p.test} of ${p.total}${t ? ` · ${pageLabel(t.page)}` : ''} · ${step}`,
+    text: `Test ${p.test} of ${p.total} · ${step}`,
     fraction: p.fraction,
   };
 }

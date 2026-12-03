@@ -7,6 +7,8 @@ import { type Browser, chromium, type Page, webkit } from 'playwright';
 import { rolldown } from 'rolldown';
 import { parse } from 'valibot';
 import { LabEvent } from '../ui/events.ts';
+import { checkPill, remotePage } from './check-pill-layout.ts';
+import { checkRelease, releaseFiles } from './check-release.ts';
 
 const round = '2026-12-02-diag14';
 const origin = 'http://report.test';
@@ -152,6 +154,10 @@ async function replay(
   return moves || nativeCount ? [`${shot}: report moved during replay`] : [];
 }
 
+// Bars shown in rows that have no result yet: a placeholder must not read as a value.
+const placeholderBars = `Array.from(document.querySelectorAll('.steps tr:not(.made) .bar')).filter(bar =>
+  getComputedStyle(bar).visibility !== 'hidden' && bar.getBoundingClientRect().width > 0).length`;
+
 async function checkStates(page: Page): Promise<void> {
   // The video ends before the middle requested jump. Give the last jump a value above the scale.
   await page.goto(`${origin}/sws/`);
@@ -168,6 +174,7 @@ async function checkStates(page: Page): Promise<void> {
       .then((notes) => notes.join('')),
     '',
   );
+  assert.equal(await page.evaluate(placeholderBars), 0, 'pending rows show a bar');
   for (const selector of ['.tiles .sk', '.steps .waiting .bar']) {
     assert.equal(
       await page.evaluate(`getComputedStyle(document.querySelector(${JSON.stringify(selector)})).animationName`),
@@ -175,14 +182,22 @@ async function checkStates(page: Page): Promise<void> {
     );
   }
 
-  await page.evaluate('applyEvent({ type: "step-start", step: "load" })');
+  // No number frozen near 0 ms: blank 150 ms into a step (timed in the page), counting later.
+  const early = await page.evaluate(`(async () => {
+    performance.mark('load');
+    await new Promise(resolve => setTimeout(resolve, 150));
+    return document.querySelector('.steps .measuring .elapsed')?.textContent;
+  })()`);
+  assert.equal(early, '', 'the clock shows a number 150 ms into a step');
   const measuring = page.locator('.steps .measuring');
-  await measuring.locator('.elapsed').waitFor();
   assert.equal(await measuring.locator('.note').textContent(), 'Measuring…');
   assert.equal(
-    await page.evaluate("getComputedStyle(document.querySelector('.steps .measuring .bar')).animationName"),
+    await page.evaluate("getComputedStyle(document.querySelector('.steps .measuring .track')).animationName"),
     'none',
   );
+  assert.equal(await page.evaluate(placeholderBars), 0, 'the measuring row shows a bar');
+  await page.waitForTimeout(700);
+  assert.match((await measuring.locator('.elapsed').textContent()) ?? '', /^\d+ ms$/);
 
   await page.evaluate(`applyEvent({ type: 'startup', arm: 'sws2', clock: 'presented',
     firstFrameMs: 400, duration: 70, jumps: [10, 20] })`);
@@ -236,6 +251,8 @@ export async function checkReportLayout(browser: Browser, output: string): Promi
     [`${origin}/lab.css`]: { contentType: 'text/css', body: readFileSync('www/lab.css', 'utf8') },
     [`${origin}/sws/page.js`]: { contentType: 'text/javascript', body: driver },
     [`${origin}/report.js`]: { contentType: 'text/javascript', body: bundle },
+    [`${origin}/remote.html`]: remotePage(),
+    ...(await releaseFiles(origin)),
   };
   // One width and scheme. Phone widths: values that saw no frame. The replays run at 390 and 1280.
   const check = async (page: Page, width: number, colorScheme: string): Promise<string[]> => {
@@ -247,8 +264,10 @@ export async function checkReportLayout(browser: Browser, output: string): Promi
       return url === `${origin}/events` ? route.fulfill({ status: 204 }) : route.abort();
     });
     const errors = width < 1280 ? await checkNoFrame(page, shot('no-frame')) : [];
+    if (width < 1280) errors.push(...(await checkPill(page, `${origin}/remote.html`, shot('pill'))));
     if (width > 320) for (const test of tests) errors.push(...(await replay(page, test, shot(`${round}-${test.id}`))));
     if (width === 390 && colorScheme === 'light') await checkStates(page);
+    if (width === 390) errors.push(...(await checkRelease(page, `${origin}/release/`, shot('release'))));
     return errors;
   };
   const errors: string[] = [];

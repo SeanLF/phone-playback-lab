@@ -59,8 +59,16 @@ export function run(main: HTMLElement, q: URLSearchParams, frameless = false): T
   const { log } = report;
   const status = attachPlayerStatus(v);
   traceMedia(v, log);
-  // ?keep=1 leaves the player alive after the test, as before #29's fix, to compare.
-  const release = q.get('keep') === '1' ? () => {} : () => releaseVideo(v);
+  // ?keep=1 leaves the player alive after the test, as before #29's fix, to compare. Otherwise its box is
+  // blanked first (same size), so the emptied player's 00:00 and its status chip never show; this runs
+  // after the test's last report, so it can't change what was measured.
+  const release =
+    q.get('keep') === '1'
+      ? () => {}
+      : () => {
+          v.parentElement?.classList.add('released');
+          releaseVideo(v);
+        };
   // measure() can't be cancelled, and a stopped test's would go on marking jumps in the remote's document
   // beside the next test's. Stopped, its video is paused, so before its next jump it logs that it restarts
   // the player: that log throws, and so do the report's results (ui/report.ts close), ending it there.

@@ -3,8 +3,8 @@
 // or a result on a fixed scale. The raw log (for the Mac) sits collapsed below.
 //
 // The page runs while ui/measure.ts times video on the main thread, so it stays quiet: pulses are CSS,
-// the measuring clock is one text node written at most 4 times a second, and it stops the moment
-// its step reports. It learns when a step starts from measure()'s own User Timing marks ("load",
+// the measuring clock is one text node written at most 4 times a second, blank for a step's first half
+// second, and it stops the moment its step reports. It learns when a step starts from measure()'s own User Timing marks ("load",
 // "jump N"), so measuring is untouched.
 import { html, nothing, render } from 'lit-html';
 import { styleMap } from 'lit-html/directives/style-map.js';
@@ -42,6 +42,7 @@ const tile = (label: string, ms: number | null, over: boolean) =>
   html`<div><dt>${label}</dt><dd class=${ms !== null && ms < 0 ? 'bad' : nothing}>${ms === null ? (over ? '–' : sk) : fmtMs(ms)}</dd></div>`;
 
 const BAR_LIMIT_MS = 2_000;
+const CLOCK_AFTER_MS = 500;
 const barWidth = (ms: number) => `${Math.max(0, Math.min(100, (ms / BAR_LIMIT_MS) * 100))}%`;
 
 function stepContent(result: Result | undefined, measuring: boolean, pending: boolean) {
@@ -125,7 +126,9 @@ export function createReport(seeks: number[], test: string, main: HTMLElement = 
   };
   const draw = () => render(view(), main);
 
-  // The measuring step's clock: one text node, 4 times a second, only while a step is measuring.
+  // The measuring step's clock: one text node, 4 times a second, only while a step is measuring. Blank
+  // until the step has run CLOCK_AFTER_MS: on Wi-Fi a step often ends within 250 ms, and a number written
+  // at its start would sit there frozen near 0 ms until the result.
   let clock = 0;
   const stopClock = () => {
     clearInterval(clock);
@@ -133,7 +136,9 @@ export function createReport(seeks: number[], test: string, main: HTMLElement = 
   };
   const writeClock = () => {
     const el = main.querySelector('.elapsed');
-    if (el && active) el.textContent = fmtMs(performance.now() - active.since);
+    if (!el || !active) return;
+    const ms = performance.now() - active.since;
+    el.textContent = ms < CLOCK_AFTER_MS ? '' : fmtMs(ms);
   };
   const begin = (index: number, since: number) => {
     if (end || results[index]) return;

@@ -106,21 +106,24 @@ summary { color: var(--muted); font-size: 13px; padding: 6px 16px; cursor: point
 .steps .unmeasured td { font-weight: 400; }
 .steps .measuring .note, .steps .elapsed { color: var(--accent); }
 
-/* A fixed track, with a marked end for values that exceed the scale. */
+/* A fixed track, with a marked end for values that exceed the scale. A row without a result shows the
+   track alone, so no placeholder reads as a value; the measuring row's track breathes. */
 .steps .track, .steps .bar { display: block; height: 4px; border-radius: 2px; overflow: hidden; }
 .steps .track { width: calc(100% + var(--value-width)); margin-top: 5px; background: var(--seg); }
 .steps .bar { position: relative; width: var(--w); background: var(--accent); }
 .steps .bar[data-capped]::after { content: ""; position: absolute; inset: 0 0 0 auto; width: 6px;
   border-left: 2px solid var(--card); background: var(--fg); }
-.steps .waiting .bar, .steps .measuring .bar { width: 25%; }
-.steps .waiting .bar { background: var(--sep); }
+.steps tr:not(.made) .bar { visibility: hidden; }
 @media (prefers-reduced-motion: no-preference) {
-  .steps .waiting .bar, .steps .measuring .bar { animation: breathe 1.4s ease-in-out infinite alternate; }
+  .steps .measuring .track { animation: breathe 1.4s ease-in-out infinite alternate; }
 }
 @media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
 
 /* Player status over the video (ui/player-status.ts): iOS activity indicator on a dark material chip */
 .player { position: relative; }
+/* A test's player once released (ui/sws.ts): a blank box of the same size, not an emptied player. */
+.player.released { background: var(--seg); border-radius: 8px; }
+.player.released > * { visibility: hidden; }
 .player-status {
   position: absolute; left: 50%; top: 50%; translate: -50% -50%; pointer-events: none;
   display: grid; grid-auto-flow: column; align-items: center; gap: 8px; max-width: calc(100% - 32px);
