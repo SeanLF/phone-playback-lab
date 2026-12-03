@@ -7,6 +7,7 @@ import { armLabel } from './arms.ts';
 import type { Dataset, Row } from './data.ts';
 import { $ } from './dom.ts';
 import { fmtMs as fmt } from './format.ts';
+import { deviceLabel } from './results-data.ts';
 
 // A run that produced a time.
 type Timed = Row & { ms: number };
@@ -114,7 +115,10 @@ async function main() {
     a === 'current' ? -1 : b === 'current' ? 1 : a.localeCompare(b),
   );
   const n = (k: string) => data.rows.filter((r) => r.kind === k).length;
-  $('#meta').textContent = `${arms.length} variants · ${n('start')} runs · ${n('seek')} jumps`;
+  const device = data.device === undefined ? [] : [deviceLabel(data.device)];
+  $('#meta').textContent = [...device, `${arms.length} variants`, `${n('start')} runs`, `${n('seek')} jumps`].join(
+    ' · ',
+  );
   const out = $('#charts');
   for (const [kind, title] of [
     ['seek', 'Jump time'],

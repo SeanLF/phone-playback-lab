@@ -6,6 +6,10 @@ import * as v from 'valibot';
 // Test, round and arm ids end up in URLs, file names and labels: plain identifiers only.
 export const Id = v.pipe(v.string(), v.regex(/^[\w.-]{1,64}$/));
 export const Text = v.pipe(v.string(), v.maxLength(300));
+export const Device = v.picklist(['iPhone', 'other', 'desktop-webkit']);
+export type Device = v.InferOutput<typeof Device>;
+export const DESKTOP_REMOTE_ID = /^desktop-[a-f0-9]{12}-\d+$/;
+export const MAX_DESKTOP_REMOTES = 32;
 const Ms = v.pipe(v.number(), v.finite());
 // Which clock timed a frame: the compositor's presentation time, or the frame callback's own time.
 const Clock = v.picklist(['presented', 'callback']);
@@ -108,7 +112,7 @@ export type LabEvent = v.InferOutput<typeof LabEvent>;
 export type StartupEvent = Extract<LabEvent, { type: 'startup' }>;
 export type JumpEvent = Extract<LabEvent, { type: 'jump' }>;
 // As stored and broadcast: stamped with the server's receive time (ISO 8601).
-export type Stored = LabEvent & { at: string };
+export type Stored = LabEvent & { at: string; device?: Device };
 
 export type Parsed = { ok: true; event: LabEvent } | { ok: false; error: string };
 
@@ -126,9 +130,12 @@ export function readStored(text: string): Stored[] {
   for (const line of text.split('\n')) {
     if (!line) continue;
     try {
-      const raw = JSON.parse(line) as { at?: unknown };
+      const raw = JSON.parse(line) as { at?: unknown; device?: unknown };
       const r = parseEvent(raw);
-      if (r.ok && typeof raw.at === 'string') out.push({ ...r.event, at: raw.at });
+      if (r.ok && typeof raw.at === 'string') {
+        const device = v.safeParse(Device, raw.device);
+        out.push({ ...r.event, at: raw.at, ...(device.success ? { device: device.output } : {}) });
+      }
     } catch {
       /* torn or foreign line */
     }

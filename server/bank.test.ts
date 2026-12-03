@@ -193,6 +193,17 @@ describe('pools', () => {
   const A = 'a'.repeat(64);
   const B = 'b'.repeat(64);
 
+  it('keeps desktop WebKit and iPhone rounds in separate pools', () => {
+    const phone = derived('phone', 'sim', A);
+    const desktop = derived('desktop', 'sim', A);
+    desktop.round.meta.device = 'desktop-webkit';
+    expect(pools([phone, desktop])).toEqual([]);
+
+    const again = derived('desktop-again', 'sim', A, undefined, '2026-12-03T11:00:00.000Z');
+    again.round.meta.device = desktop.round.meta.device;
+    expect(pools([phone, desktop, again]).map((p) => p.rounds)).toEqual([['desktop-again', 'desktop']]);
+  });
+
   it('pools rounds with the same media, link and jumps, newest first', () => {
     const ps = pools([
       derived('old', 'wifi', A, [60, 120], '2026-12-03T09:00:00.000Z'),

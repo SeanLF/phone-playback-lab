@@ -47,7 +47,7 @@ function saver(o: LabOptions): RunnerDeps['save'] {
     mkdirSync(o.runs, { recursive: true });
     mkdirSync(join(o.www, 'data'), { recursive: true });
     writeFileSync(join(o.runs, `${spec.name}.jsonl`), events.map((e) => JSON.stringify(e)).join('\n'));
-    const data = { label: spec.label, source: `runs/${spec.name}.jsonl`, rows: rowsFromEvents(events) };
+    const data = { label: spec.label, device, source: `runs/${spec.name}.jsonl`, rows: rowsFromEvents(events) };
     for (const file of [`${spec.name}.json`, 'latest.json'])
       writeFileSync(join(o.www, 'data', file), JSON.stringify(data, null, 1));
     const summary = summarize(data.rows);
@@ -79,6 +79,7 @@ export function lab(o: LabOptions): { app: Hono; control: Hono } {
     pageTimeoutMs: o.pageTimeoutMs ?? 150_000,
     wakeTimeoutMs: o.wakeTimeoutMs ?? 15 * 60_000,
   });
+  events.tagWith(run.eventDevice);
   const ctl = controlRoutes({
     phones: ph,
     link: o.link,

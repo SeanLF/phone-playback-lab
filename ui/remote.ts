@@ -9,7 +9,7 @@
 // whenever that changes; the Mac's preflight and round runner go by them (server/preflight.ts,
 // server/runner.ts).
 import { $ } from './dom.ts';
-import type { Stored } from './events.ts';
+import { DESKTOP_REMOTE_ID, type Stored } from './events.ts';
 import { pill } from './pill.ts';
 import { finished, type RoundState, reduce } from './round.ts';
 import { debug, send } from './send.ts';
@@ -88,6 +88,7 @@ function layout(of: number): void {
 // The hash of this remote's own built files (rolldown.config.ts): the Mac reloads it only when they change.
 declare const LAB_SHELL: string;
 const id = new URLSearchParams(location.search).get('id') ?? (/iPhone/.test(navigator.userAgent) ? 'phone' : 'mac');
+const desktop = DESKTOP_REMOTE_ID.test(id) && !/iPhone/.test(navigator.userAgent);
 const beacon = (line: string) => debug('remote', line);
 const status = (state: 'connected' | 'running' | 'done' | 'error', text: string) => {
   bar.dataset['state'] = state;
@@ -129,9 +130,13 @@ function showProgress(): boolean {
 
 let lock: WakeLockSentinel | null = null;
 const screen = () =>
-  document.visibilityState === 'hidden' ? 'hidden' : lock && !lock.released ? 'awake' : 'unguarded';
+  document.visibilityState === 'hidden' ? 'hidden' : desktop || (lock && !lock.released) ? 'awake' : 'unguarded';
 const tellScreen = () => send({ type: 'screen', phone: id, state: screen() });
 async function wake(): Promise<void> {
+  if (desktop) {
+    tellScreen();
+    return;
+  }
   try {
     lock = await navigator.wakeLock.request('screen');
     status('connected', 'Connected · screen stays on');

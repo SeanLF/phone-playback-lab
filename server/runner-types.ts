@@ -18,6 +18,8 @@ export interface Spec {
   concurrency: number;
   staggerMs: number;
   to: string;
+  // One independent remote per slot. Phone rounds use slots of one remote instead.
+  desktop?: string[];
 }
 
 // A round as it ended, for its results: the commit checked out when it started and the phone's device class.

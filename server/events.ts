@@ -11,7 +11,7 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { csrf } from 'hono/csrf';
 import { type SSEStreamingApi, streamSSE } from 'hono/streaming';
-import { type LabEvent, parseEvent, type Stored } from '../ui/events.ts';
+import { type Device, type LabEvent, parseEvent, type Stored } from '../ui/events.ts';
 
 interface Listener {
   stream: SSEStreamingApi;
@@ -21,11 +21,17 @@ interface Listener {
 // Debug and request events: kept in the file, streamed only to ?debug=1 listeners, not part of the round.
 const quiet = (e: LabEvent) => e.type === 'debug' || e.type === 'request';
 const SERVER_ONLY = new Set<LabEvent['type']>(['request', 'connection', 'plan', 'test-start', 'test-interrupted']);
+const stamp = (event: LabEvent, device: Device | undefined): Stored => ({
+  ...event,
+  at: new Date().toISOString(),
+  ...(device && { device }),
+});
 
 export interface Events {
   app: Hono;
   record: (event: LabEvent) => Stored;
   subscribe: (fn: (event: Stored) => void) => () => void;
+  tagWith: (deviceOf: (event: LabEvent) => Device | undefined) => void;
 }
 
 export function eventRoutes(file: string): Events {
@@ -33,9 +39,10 @@ export function eventRoutes(file: string): Events {
   const listeners = new Set<Listener>();
   const subscribers = new Set<(event: Stored) => void>();
   let round: Stored[] = [];
+  let deviceOf: (event: LabEvent) => Device | undefined = () => undefined;
 
   const accept = (event: LabEvent): Stored => {
-    const stored: Stored = { ...event, at: new Date().toISOString() };
+    const stored = stamp(event, deviceOf(event));
     appendFileSync(file, `${JSON.stringify(stored)}\n`);
     if (event.type === 'plan') round = [];
     if (!quiet(event)) round.push(stored);
@@ -98,5 +105,12 @@ export function eventRoutes(file: string): Events {
       subscribers.delete(fn);
     };
   };
-  return { app, record: accept, subscribe };
+  return {
+    app,
+    record: accept,
+    subscribe,
+    tagWith: (read) => {
+      deviceOf = read;
+    },
+  };
 }

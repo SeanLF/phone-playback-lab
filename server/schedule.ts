@@ -25,9 +25,9 @@ export type Decision =
   | { kind: 'blocked' }
   | { kind: 'done' };
 
-export function slots(concurrency: number): Slots {
-  if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > MAX_SLOTS)
-    throw new Error(`concurrency must be 1 to ${MAX_SLOTS}`);
+export function slots(concurrency: number, max = MAX_SLOTS): Slots {
+  if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > max)
+    throw new Error(`concurrency must be 1 to ${max}`);
   return { busy: Array<number | null>(concurrency).fill(null), next: 0, lastStartAt: null };
 }
 

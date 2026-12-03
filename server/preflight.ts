@@ -3,7 +3,8 @@
 // link still on or another round running wastes the round or poisons its numbers. Pure: the caller gathers the facts.
 import type { Stamp } from './build-stamp.ts';
 import type { Link } from './files.ts';
-import type { PhoneState } from './phones.ts';
+import type { PhoneState, Phones } from './phones.ts';
+import type { RunnerDeps } from './runner-types.ts';
 
 type Check = 'phone' | 'awake' | 'build' | 'source' | 'page' | 'link' | 'round';
 
@@ -12,9 +13,10 @@ export interface Refusal {
   why: string;
 }
 
-export interface Facts {
+interface Facts {
   // The phone the round would run on, by id, and its state (undefined: never connected).
   to: string;
+  desktop?: boolean;
   phone: PhoneState | undefined;
   // The page sources' hash now (server/build-stamp.ts), and the build stamp of the pages in www/ (null:
   // none). Only the page sources count: a commit that leaves them alone needs no rebuild.
@@ -38,6 +40,7 @@ const SCREEN = {
 // Each check: why it refuses, or null when it passes. The phone's checks only apply once it is connected.
 const CHECKS: Record<Check, (f: Facts, p: PhoneState | undefined) => string | null> = {
   phone: (f, p) => {
+    if (f.desktop) return p && p.ua !== 'iPhone' ? null : 'No desktop remote is connected.';
     if (p) return null;
     const quiet = f.phone?.quietMs;
     if (quiet == null) return `No phone "${f.to}" is connected: open the remote on it.`;
@@ -48,7 +51,12 @@ const CHECKS: Record<Check, (f: Facts, p: PhoneState | undefined) => string | nu
       return `${silent}, and its remote is out of date: reload it (phone.reload).`;
     return `${silent}: unlock it and check its network.`;
   },
-  awake: (_, p) => (!p || p.screen === 'awake' ? null : SCREEN[p.screen ?? 'unknown']),
+  awake: (f, p) =>
+    !p || p.screen === 'awake'
+      ? null
+      : f.desktop
+        ? 'The desktop remote has not reported that it is visible.'
+        : SCREEN[p.screen ?? 'unknown'],
   build: (f) => {
     if (f.built === null) return 'The pages in www/ have no build stamp: run `mise run build`.';
     if (f.built.build === f.sources) return null;
@@ -59,7 +67,7 @@ const CHECKS: Record<Check, (f: Facts, p: PhoneState | undefined) => string | nu
   page: (f, p) =>
     !p || f.built === null || p.shell === f.built.shell
       ? null
-      : `The phone's remote (${p.shell ? short(p.shell) : 'unknown'}) is not the one in www/ (${short(f.built.shell)}): reload it (phone.reload).`,
+      : `The ${f.desktop ? 'desktop' : "phone's"} remote (${p.shell ? short(p.shell) : 'unknown'}) is not the one in www/ (${short(f.built.shell)}): reload it (phone.reload).`,
   link: (f) => {
     const on = (Object.entries(f.link) as [keyof Link, number][]).filter(([, n]) => n !== 0);
     return on.length
@@ -69,10 +77,49 @@ const CHECKS: Record<Check, (f: Facts, p: PhoneState | undefined) => string | nu
   round: (f) => (f.running === null ? null : `Round ${f.running} is running.`),
 };
 
-export function preflight(f: Facts): Refusal[] {
+function preflight(f: Facts): Refusal[] {
   const p = f.phone?.connected ? f.phone : undefined;
   return (Object.keys(CHECKS) as Check[]).flatMap((check) => {
     const why = CHECKS[check](f, p);
     return why === null ? [] : [{ check, why }];
   });
+}
+
+export function roundPreflight(
+  d: RunnerDeps,
+  targets: string[],
+  running: string | null,
+  starting = false,
+  desktop = false,
+): Refusal[] {
+  const facts = {
+    sources: d.sources(),
+    built: d.built(),
+    uncommitted: starting ? d.uncommitted() : null,
+    link: d.link,
+    running,
+  };
+  return targets.flatMap((to, i) =>
+    preflight({ ...facts, to, desktop, phone: d.phones.get(to) }).flatMap((r) => {
+      const remoteCheck = r.check === 'phone' || r.check === 'awake' || r.check === 'page';
+      if (remoteCheck && desktop) return [{ ...r, why: `Desktop remote ${i + 1} (${to}): ${r.why}` }];
+      return i === 0 ? [r] : [];
+    }),
+  );
+}
+
+export function lostWhy(p: PhoneState | undefined): string | null {
+  if (p?.connected && p.screen === 'hidden') return "The phone's screen went off.";
+  if (p?.connected) return null;
+  if (p?.quietMs != null) return `Lost the phone: no reply for ${Math.round(p.quietMs / 1000)} s.`;
+  return "The phone's remote lost its connection.";
+}
+
+export function desktopReady(phones: Phones, ids: string[]): true {
+  const i = ids.findIndex((id) => {
+    const remote = phones.get(id);
+    return !remote?.connected || remote.screen !== 'awake';
+  });
+  if (i !== -1) throw new Error(`Desktop remote ${i + 1} disconnected or became hidden.`);
+  return true;
 }

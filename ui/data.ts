@@ -1,4 +1,6 @@
 // The results file the Mac writes (server/results.ts) and the comparison page reads.
+import type { Device } from './events.ts';
+
 export interface Row {
   time: string;
   arm: string;
@@ -10,6 +12,7 @@ export interface Row {
 }
 export interface Dataset {
   label: string;
+  device?: Device;
   source: string;
   rows: Row[];
 }

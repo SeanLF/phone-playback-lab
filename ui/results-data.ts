@@ -2,7 +2,9 @@
 // checked by a Valibot schema wherever it is written or read, and the /results/ page's data, derived from
 // every round in results/. Pure data, no DOM.
 import * as v from 'valibot';
-import { Id, Text } from './events.ts';
+import { Device, Id, Text } from './events.ts';
+
+export const deviceLabel = (device: Device): string => (device === 'desktop-webkit' ? 'Desktop WebKit' : device);
 
 // Which link a round ran on: the simulated bad link (its settings in `sim`), or a real one as the round
 // was started (--link wifi or cellular).
@@ -29,7 +31,7 @@ export const Meta = v.strictObject({
   // it. Each test's own build (a hash of its page sources) is in its events (test-build).
   commit: v.nullable(v.pipe(v.string(), v.regex(/^[0-9a-f]{40}$/))),
   // Only the device class: never a host name or a full user agent.
-  device: v.picklist(['iPhone', 'other']),
+  device: Device,
   // Each file the pages played (a file in media/manifest.json), hashed as served; matchesManifest: whether
   // that hash is the one media/manifest.json records.
   media: v.pipe(
@@ -67,9 +69,10 @@ export interface BankRound {
   summary: Summary[];
 }
 
-// Rounds whose numbers may be pooled: same media bytes, same link (and settings), same jump plans.
+// Rounds whose numbers may be pooled: same media bytes, link, device and jump plans.
 export interface Pool {
   key: string;
+  device: Device;
   link: LinkKind;
   sim: Meta['sim'];
   media: Meta['media'];

@@ -21,7 +21,7 @@ import { RPCHandler } from '@orpc/server/fetch';
 import { Hono } from 'hono';
 import * as v from 'valibot';
 import { pageLabel } from '../ui/arms.ts';
-import { Id, Text } from '../ui/events.ts';
+import { DESKTOP_REMOTE_ID, Id, MAX_DESKTOP_REMOTES, Text } from '../ui/events.ts';
 import { isFrameless, MAX_SLOTS, placement } from '../ui/slots.ts';
 import type { Link } from './files.ts';
 import type { Phones } from './phones.ts';
@@ -59,9 +59,18 @@ const RoundInput = v.pipe(
     // clear of the next one's there.
     staggerMs: v.optional(v.pipe(v.number(), v.finite(), v.minValue(0)), 8000),
     to: To,
+    desktop: v.optional(
+      v.pipe(
+        v.array(v.pipe(Id, v.regex(DESKTOP_REMOTE_ID))),
+        v.minLength(1),
+        v.maxLength(MAX_DESKTOP_REMOTES),
+        v.check((ids) => new Set(ids).size === ids.length, 'Each desktop remote needs its own id.'),
+      ),
+    ),
   }),
   // The simulated link caps each response, so tests at once would slow each other down there and not on a real link.
   v.check((r) => !(r.sim && r.concurrency > 1), 'A sim round runs one test at a time.'),
+  v.check((r) => !r.desktop || (r.sim && r.concurrency === 1), 'Desktop rounds use sim and one test per remote.'),
   // A test without an iframe runs in the remote's own document, alone (ui/slots.ts).
   v.check(
     (r) => r.concurrency === 1 || !r.pages.some(isFrameless),
@@ -129,9 +138,10 @@ function controlRouter({ phones, link, runner, taken }: ControlDeps) {
           const why = `A round named ${input.name} already has results (runs/${input.name}.jsonl): pick another name.`;
           throw errors.REFUSED({ message: why, data: { refusals: [{ check: 'name', why }] } });
         }
-        const { sim, link, ...rest } = input;
+        const { sim, link, desktop, ...rest } = input;
         const r = runner.start({
           ...rest,
+          ...(desktop && { desktop, concurrency: desktop.length, staggerMs: 0 }),
           // RoundInput's check: a round without sim names its link.
           link: sim ? 'sim' : (link as 'wifi' | 'cellular'),
           label: input.label ?? input.name,
@@ -142,7 +152,9 @@ function controlRouter({ phones, link, runner, taken }: ControlDeps) {
         return { id: r.id, tests: r.tests };
       }),
       status: os.input(v.object({ to: To })).handler(({ input }) => runner.status(input.to)),
-      abort: os.input(v.object({ to: To })).handler(({ input }) => runner.abort(input.to)),
+      abort: os
+        .input(v.object({ to: To, id: v.optional(Id) }))
+        .handler(({ input }) => runner.abort(input.to, input.id)),
     },
   };
 }

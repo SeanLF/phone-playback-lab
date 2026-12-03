@@ -5,12 +5,11 @@
 // end, and nothing starts until the phone is back (or the round fails after wakeTimeoutMs). However a
 // round ends, the link is cleared and the phone idled.
 import { randomBytes } from 'node:crypto';
-import type { LabEvent, Stored } from '../ui/events.ts';
+import { type LabEvent, MAX_DESKTOP_REMOTES, type Stored } from '../ui/events.ts';
 import type { Summary } from '../ui/results-data.ts';
 import { stalePage } from './build-stamp.ts';
 import type { Link } from './files.ts';
-import type { PhoneState } from './phones.ts';
-import { preflight, type Refusal } from './preflight.ts';
+import { desktopReady, lostWhy, type Refusal, roundPreflight } from './preflight.ts';
 import type { Last, Run, RunnerDeps, Spec } from './runner-types.ts';
 import { type Decision, decide, ended, slots, started } from './schedule.ts';
 
@@ -18,37 +17,31 @@ import { type Decision, decide, ended, slots, started } from './schedule.ts';
 export const SIM: Link = { delayMs: 300, jitterMs: 150, slowPct: 0, bwKbps: 15_000 };
 const CLEAR: Link = { delayMs: 0, jitterMs: 0, slowPct: 0, bwKbps: 0 };
 
-// Why a running test can't go on on this phone, or null when it can.
-const lostWhy = (p: PhoneState | undefined): string | null => {
-  if (p?.connected && p.screen === 'hidden') return "The phone's screen went off.";
-  if (p?.connected) return null;
-  // A stream still open: the phone went silent (server/phones.ts).
-  if (p?.quietMs != null) return `Lost the phone: no reply for ${Math.round(p.quietMs / 1000)} s.`;
-  return "The phone's remote lost its connection.";
-};
-
 const newTest = (n: number) => `t${n}-${randomBytes(3).toString('hex')}`;
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
+const targets = (s: Spec) => s.desktop ?? [s.to];
 
 export function runner(d: RunnerDeps) {
   let active: Run | null = null;
   let last: Last | null = null;
 
-  // At round.start only, git is asked whether the page sources are committed (too slow for every status).
-  const check = (to: string, starting = false): Refusal[] =>
-    preflight({
-      to,
-      phone: d.phones.get(to),
-      sources: d.sources(),
-      built: d.built(),
-      uncommitted: starting ? d.uncommitted() : null,
-      link: d.link,
-      running: active?.spec.name ?? null,
-    });
-
-  const idle = async (to: string): Promise<number> => {
+  const idle = async (remotes: string[]): Promise<number> => {
     Object.assign(d.link, CLEAR);
-    return d.phones.send(to, { go: 'idle.html' }).catch(() => 0);
+    const sent = await Promise.all(remotes.map((to) => d.phones.send(to, { go: 'idle.html' }).catch(() => 0)));
+    return sent.reduce((sum, n) => sum + n, 0);
+  };
+
+  const sendSlot = ({ spec }: Run, go: string, slot: number) => {
+    const to = spec.desktop?.[slot] ?? spec.to;
+    return d.phones.send(to, spec.desktop || spec.concurrency === 1 ? { go } : { go, slot, of: spec.concurrency });
+  };
+
+  const eventDevice = (event: LabEvent) => {
+    const r = active;
+    if (!r?.spec.desktop) return;
+    if ('phone' in event && !r.spec.desktop.includes(event.phone)) return;
+    if ('test' in event && event.test && !r.queue.some((q) => q.test === event.test)) return;
+    return r.device;
   };
 
   // Records a test-failed for every test of the round that hasn't ended, started or not. Returns the
@@ -84,8 +77,7 @@ export function runner(d: RunnerDeps) {
     r.running.delete(test);
     r.slots = ended(r.slots, slot);
     r.outcomes.set(test, outcome);
-    if (r.spec.concurrency > 1 && !r.aborted)
-      void d.phones.send(r.spec.to, { go: 'idle.html', slot, of: r.spec.concurrency }).catch(() => 0);
+    if (r.spec.concurrency > 1 && !r.aborted) void sendSlot(r, 'idle.html', slot).catch(() => 0);
   };
 
   const listen = (r: Run) => (e: Stored) => {
@@ -105,8 +97,8 @@ export function runner(d: RunnerDeps) {
     r.running.set(q.test, { slot, deadline: now + d.pageTimeoutMs });
     d.events.record({ type: 'test-start', test: q.test });
     const go = `${q.page}${q.page.includes('?') ? '&' : '?'}r=${q.test}`;
-    const { concurrency: of, to } = r.spec;
-    const sent = await d.phones.send(to, of > 1 ? { go, slot, of } : { go });
+    const sent = await sendSlot(r, go, slot);
+    if (sent === 0 && r.spec.desktop) throw new Error(`Desktop remote ${slot + 1} disconnected.`);
     if (sent === 0) interrupt(r, "The phone's remote lost its connection.");
   }
 
@@ -153,7 +145,7 @@ export function runner(d: RunnerDeps) {
     const { concurrency, staggerMs } = r.spec;
     while (!r.aborted) {
       const now = Date.now();
-      const ready = phoneReady(r, now);
+      const ready = r.spec.desktop ? desktopReady(d.phones, r.spec.desktop) : phoneReady(r, now);
       timeOut(r, now);
       const next = decide(r.slots, r.queue.length, { concurrency, staggerMs }, now);
       if (next.kind === 'done') return;
@@ -182,7 +174,7 @@ export function runner(d: RunnerDeps) {
   async function settle(r: Run, error: string | null): Promise<void> {
     const unrecorded = error ? failRest(r, error) : null;
     release(r);
-    await idle(r.spec.to);
+    await idle(targets(r.spec));
     if (unrecorded) throw unrecorded;
   }
 
@@ -210,17 +202,18 @@ export function runner(d: RunnerDeps) {
   return {
     // The running round's name, or null.
     running: () => active?.spec.name ?? null,
+    eventDevice,
 
     // Starts a round unless a check refuses it; returns the round's id and its tests, or the refusals.
     start(spec: Spec): { ok: true; id: string; tests: string[] } | { ok: false; refusals: Refusal[] } {
-      const refusals = check(spec.to, true);
+      const refusals = roundPreflight(d, targets(spec), active?.spec.name ?? null, true, !!spec.desktop);
       if (refusals.length) return { ok: false, refusals };
       const queue = spec.pages.map(({ page, label }, i) => ({ test: newTest(i + 1), page, label }));
       const r: Run = {
         id: randomBytes(4).toString('hex'),
         spec,
         queue,
-        slots: slots(spec.concurrency),
+        slots: slots(spec.concurrency, spec.desktop ? MAX_DESKTOP_REMOTES : undefined),
         running: new Map(),
         events: [],
         pausedAt: null,
@@ -230,10 +223,13 @@ export function runner(d: RunnerDeps) {
         unsubscribe: () => {},
         build: d.built()?.build ?? '',
         commit: d.head(),
-        device: d.phones.get(spec.to)?.ua === 'iPhone' ? 'iPhone' : 'other',
+        device: spec.desktop ? 'desktop-webkit' : d.phones.get(spec.to)?.ua === 'iPhone' ? 'iPhone' : 'other',
       };
       active = r;
-      r.unsubscribe = d.events.subscribe(listen(r));
+      const receive = listen(r);
+      r.unsubscribe = d.events.subscribe((e) => {
+        if (!spec.desktop || e.device === r.device) receive(e);
+      });
       // A copy: retries join the queue, not the plan as recorded.
       d.events.record({ type: 'plan', round: spec.name, label: spec.label, tests: [...queue] } satisfies LabEvent);
       if (spec.link === 'sim') Object.assign(d.link, SIM);
@@ -261,14 +257,15 @@ export function runner(d: RunnerDeps) {
         },
         last,
         link: { ...d.link },
-        phone: d.phones.get(r?.spec.to ?? to) ?? null,
-        refusals: check(to),
+        phone: d.phones.get(r?.spec.desktop?.[0] ?? r?.spec.to ?? to) ?? null,
+        refusals: roundPreflight(d, r ? targets(r.spec) : [to], r?.spec.name ?? null, false, !!r?.spec.desktop),
       };
     },
 
     // Stops the running round, if any; in every case clears the link and idles the phone.
-    async abort(to: string): Promise<{ aborted: string | null; idled: number }> {
+    async abort(to: string, id?: string): Promise<{ aborted: string | null; idled: number }> {
       const r = active;
+      if (id && r?.id !== id) return { aborted: null, idled: 0 };
       let unrecorded: unknown = null;
       if (r) {
         r.aborted = true;
@@ -276,7 +273,7 @@ export function runner(d: RunnerDeps) {
         release(r);
         r.poke();
       }
-      const idled = await idle(r?.spec.to ?? to);
+      const idled = await idle(r ? targets(r.spec) : [to]);
       if (unrecorded) throw unrecorded;
       return { aborted: r?.spec.name ?? null, idled };
     },

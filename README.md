@@ -86,7 +86,7 @@ not endorse this project.
   User Timing measures), `report.ts` shows the test state and sends measurements and debug lines as events
   for the Mac's `/run/` and `/compare/` pages,
   `round.ts` folds events into a round's state (pill, live page and results share it).
-- `tools/run.ts`: starts a round (`round.start`; up to 3 tests at once with `--concurrency`), prints the
+- `tools/run.ts`: starts a round on the iPhone or in headless WebKit, prints the
   preflight's refusals or follows it to the end; Ctrl-C aborts it. The server writes `runs/<name>.jsonl`
   and `www/data/<name>.json` from the round's events; `www/compare/` charts it.
 - `tools/fake-remote.ts`: a stand-in for the phone's remote, for checking rounds without the phone.
@@ -128,26 +128,31 @@ node tools/run.ts --name round4 --label "Simulated bad link" --sim \
 
 Follow it at `/run/`; `tail -f runs/events.jsonl` shows every event.
 
-### Tests at once
+### Desktop rounds
 
-On Wi-Fi or cellular, `--concurrency N` (1 to 3) runs up to N tests at once: the remote stacks N
-frames so every video is on screen, and each test keeps its own id, events and 150 s timeout. Tests
-start in plan order, at least `--stagger` ms apart (default 8000: a Wi-Fi test's first picture and
-first jump are over by ~6 s), and a slot is refilled as its test ends (`server/schedule.ts`).
-`--sim` refuses N > 1: the simulated link caps each response, so tests at once would slow each other.
-
-Tests at once share the phone's radio and decoder, so check they don't change the numbers before
-trusting them: run the same 12 tests at N=1 and N=3, back to back, and compare.
+Use desktop rounds to iterate on the player and runner while the phone is free. Install Playwright
+WebKit with `pnpm exec playwright install webkit`. Build the committed pages and start an isolated
+server with test media:
 
 ```sh
-P='psvm/index.html?src=media/long-h264-eac3.mkv&arm=current' S='sws/index.html?seg=2' X='sws/index.html?seg=2&exact=1'
-for n in 1 3; do
-  node tools/run.ts --name "wifi-n$n" --label "Wi-Fi, $n at once" --concurrency $n \
-    $P $S $X $X $S $P $S $X $P $X $P $S
-done
+mise run build
+LAB_PORT=47899 LAB_CTL_PORT=47900 node serve.ts
 ```
 
-Then open `/compare/?data=wifi-n1` and `/compare/?data=wifi-n3`.
+In another terminal:
+
+```sh
+LAB_PORT=47899 node tools/run.ts --desktop 5 --sim --name desktop-check --label "Simulated bad link" \
+  'sws/index.html?seg=2&exact=1&tail=exact&seeks=777' 'sws/index.html?seg=2&seeks=777'
+```
+
+`--desktop` defaults to five independent WebKit contexts, each with its own remote. Use
+`--desktop 1` for a serial run. Each remote must be connected and visible and report the current
+shell. The runner refills each remote as its test ends. The server applies the simulated link
+per response. Desktop and iPhone rounds have separate pools on `/results/`.
+
+Keep iPhone rounds serial. The `--concurrency` flag still controls stacked frames in one remote
+for real-link checks. A simulated phone round accepts one slot.
 
 To check the scheduling without the phone, run a second server beside the live one and a fake
 remote (`tools/fake-remote.ts`; a page's `fake=` query says how long its test takes, or `fail`/`hang`):

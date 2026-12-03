@@ -60,7 +60,7 @@ export async function start(o: Partial<LabOptions> & { stamp?: Stamp | null } = 
   // /remote.html).
   const phone = (
     screen: 'awake' | 'unguarded' | 'hidden' = 'awake',
-    o: { shell?: string; pages?: string; path?: string } = {},
+    o: { id?: string; shell?: string; pages?: string; path?: string } = {},
   ) =>
     fakeRemote(url, { screen, ...o }).then((f) => {
       stops.push(f.close);

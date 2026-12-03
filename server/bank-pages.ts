@@ -21,10 +21,10 @@ const jumpPlans = (e: BankEntry): number[][] => {
   return [...plans.values()];
 };
 
-// Rounds pool only with the same media bytes, the same link (and simulated settings) and the same jump
-// plans: a jump's time depends on where it lands, so different plans aren't the same measurement.
+// Device, media bytes, link settings and jump plans all affect the measurements.
 const poolKey = (r: BankRound): string =>
   JSON.stringify([
+    r.meta.device,
     r.meta.media.map((m) => m.sha256).sort(),
     r.meta.link,
     r.meta.sim,
@@ -47,6 +47,7 @@ export function pools(derived: Derived[]): Pool[] {
     return [
       {
         key,
+        device: meta.device,
         link: meta.link,
         sim: meta.sim,
         media: meta.media,
@@ -80,7 +81,12 @@ function deriveBank(results: string): { bank: Bank; data: Map<string, Dataset> }
   const data = new Map(
     derived.map((d) => [
       d.round.id,
-      { label: d.round.meta.label, source: `results/${d.round.id}/events.jsonl.gz`, rows: d.rows },
+      {
+        label: d.round.meta.label,
+        device: d.round.meta.device,
+        source: `results/${d.round.id}/events.jsonl.gz`,
+        rows: d.rows,
+      },
     ]),
   );
   return { bank, data };

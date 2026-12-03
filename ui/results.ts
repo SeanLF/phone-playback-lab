@@ -6,6 +6,7 @@ import { armLabel } from './arms.ts';
 import { $ } from './dom.ts';
 import { fmtClock, fmtMs } from './format.ts';
 import type { Bank, BankRound, Finding, Meta, Pool, Summary } from './results-data.ts';
+import { deviceLabel } from './results-data.ts';
 
 const main = $('main');
 
@@ -55,7 +56,7 @@ function roundCard(r: BankRound): TemplateResult {
     </a>
     <p class="meta">
       <time datetime=${m.started}>${when.format(new Date(m.started))}</time> · ${linkText(m)} ·
-      ${mediaText(m.media)} · ${m.device} · ${commit}
+      ${mediaText(m.media)} · ${deviceLabel(m.device)} · ${commit}
       <br><code>${r.id}</code>${offManifest(m.media)}
     </p>
     ${table(r.summary, `${m.label}: variants`)}
@@ -64,7 +65,7 @@ function roundCard(r: BankRound): TemplateResult {
 
 function poolCard(p: Pool, byId: Map<string, BankRound>): TemplateResult {
   return html`<article class="card pool">
-    <h3>${linkText(p)} · ${mediaText(p.media)}</h3>
+    <h3>${deviceLabel(p.device)} · ${linkText(p)} · ${mediaText(p.media)}</h3>
     <p class="meta">
       ${p.rounds.length} rounds:
       ${p.rounds.map((id, i) => html`${i ? ', ' : ''}<a href=${`#${id}`}>${byId.get(id)?.meta.label ?? id}</a>`)}
