@@ -5,6 +5,7 @@
 //   ?src=URL          what to play (an HLS playlist or an MP4)
 //   ?seeks=777,1553   targets in seconds; default 35, 70, 20, 90 and 55% of the duration, 10 s before the end
 //   ?window=3000      how long each window counts, from the end of the seek (ms)
+//   ?report=1         also send each line of the result to the page's server (the lab's /events), for a phone
 
 interface Row {
   // 0 is startup (the first 3 s of playback), then one row per seek.
@@ -26,6 +27,11 @@ const q = new URLSearchParams(location.search);
 const src = q.get('src') ?? '/m/hls/index.m3u8';
 const windowMs = Number(q.get('window') ?? 3000);
 const shares = [0.35, 0.7, 0.2, 0.9, 0.55];
+// With ?report=1, one line to the lab's event log (as a 'debug' event; ui/events.ts).
+const report = (line: string) => {
+  if (q.get('report') === '1')
+    navigator.sendBeacon('/events', JSON.stringify({ type: 'debug', src: 'rvfc-repro', line: line.slice(0, 900) }));
+};
 
 const video = document.createElement('video');
 video.muted = true;
@@ -143,9 +149,13 @@ async function main(): Promise<void> {
   const result = { userAgent: navigator.userAgent, src, windowMs, rows, verdict: verdict(rows) };
   out.textContent = `${table(rows)}\n\n${result.verdict}`;
   Object.assign(window, { rvfcResult: result });
+  report(`ua ${navigator.userAgent}`);
+  for (const r of rows) report(`row ${JSON.stringify(r)}`);
+  report(`verdict ${result.verdict}`);
 }
 
 main().catch((e: Error) => {
   out.textContent = `error: ${e.message}`;
+  report(`error ${e.message}`);
   Object.assign(window, { rvfcResult: { userAgent: navigator.userAgent, src, error: e.message } });
 });
