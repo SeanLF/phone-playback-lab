@@ -1,52 +1,94 @@
+import fc from 'fast-check';
 import { expect, test } from 'vitest';
 import { sharedLine, variantNames } from './variant-names.ts';
 
 const A = 'Safari, exact ranges, small index read';
 const B = 'Safari, exact ranges, small index read, index early';
 
-test('two variants: shared once, the other is named by what it lacks', () => {
+// Labels as ui/arms.ts builds them: a non-empty subset of the parts, always in the same order.
+const POOL = [
+  'Safari',
+  '2 s segments',
+  'exact ranges',
+  'small index read',
+  'index early',
+  'prefetch after header',
+  'no iframe',
+];
+const label = fc.subarray(POOL, { minLength: 1 }).map((parts) => POOL.filter((p) => parts.includes(p)).join(', '));
+const rounds = fc.array(label, { minLength: 2, maxLength: 6 });
+const partsOf = (l: string) => l.split(', ');
+// A name capitalises its first letter, so compare parts without case.
+const lower = (parts: string[]) => parts.map((p) => p.toLowerCase()).sort();
+
+test('the example: two variants share a line, the other is named by what it lacks', () => {
   const { shared, names } = variantNames([A, B]);
   expect(shared).toEqual(['Safari', 'exact ranges', 'small index read']);
   expect(names.get(B)).toBe('Index early');
   expect(names.get(A)).toBe('Without index early');
 });
 
-test('three variants: each by its own parts; the bare one lacks all of theirs', () => {
+test('with several others, "Without" lists all their distinct parts joined by "or"', () => {
   const C = 'Safari, exact ranges, small index read, prefetch after header';
-  const { shared, names } = variantNames([A, B, C]);
-  expect(shared).toEqual(['Safari', 'exact ranges', 'small index read']);
-  expect([...names.values()]).toEqual([
-    'Without index early or prefetch after header',
-    'Index early',
-    'Prefetch after header',
-  ]);
-});
-
-test('a variant with several distinct parts joins them', () => {
-  const { names } = variantNames(['Safari, a', 'Safari, b, c']);
-  expect(names.get('Safari, b, c')).toBe('B, c');
+  expect(variantNames([A, B, C]).names.get(A)).toBe('Without index early or prefetch after header');
 });
 
 test('identical labels are one variant', () => {
-  const { shared, names } = variantNames([A, A]);
-  expect(shared).toEqual([]);
-  expect(names).toEqual(new Map([[A, A]]));
-});
-
-test('a single variant keeps its full label and shares nothing', () => {
-  const { shared, names } = variantNames([A]);
-  expect(shared).toEqual([]);
-  expect(names.get(A)).toBe(A);
-});
-
-test('a distinct part in the middle of the list', () => {
-  const { shared, names } = variantNames(['Safari, exact ranges, index early', 'Safari, index early']);
-  expect(shared).toEqual(['Safari', 'index early']);
-  expect(names.get('Safari, exact ranges, index early')).toBe('Exact ranges');
-  expect(names.get('Safari, index early')).toBe('Without exact ranges');
+  expect(variantNames([A, A])).toEqual({ shared: [], names: new Map([[A, A]]) });
 });
 
 test('the shared line is omitted when nothing is shared', () => {
   expect(sharedLine([])).toBe('');
   expect(sharedLine(['Safari', 'exact ranges'])).toBe('All tests: Safari, exact ranges');
+});
+
+test("every part of every label is in the shared line or in that variant's name, once", () => {
+  fc.assert(
+    fc.property(rounds, (labels) => {
+      const unique = [...new Set(labels)];
+      fc.pre(unique.length > 1);
+      const { shared, names } = variantNames(labels);
+      for (const l of unique) {
+        const name = names.get(l) ?? '';
+        const parts = partsOf(l);
+        if (name.startsWith('Without ')) {
+          expect(parts.every((p) => shared.includes(p))).toBe(true);
+          continue;
+        }
+        const own = name.split(', ');
+        expect(lower(own).some((p) => lower(shared).includes(p))).toBe(false);
+        expect(lower([...shared, ...own])).toEqual(lower(parts));
+      }
+    }),
+  );
+});
+
+test("shared is exactly the parts every label has, in the first label's order", () => {
+  fc.assert(
+    fc.property(rounds, (labels) => {
+      const unique = [...new Set(labels)];
+      fc.pre(unique.length > 1);
+      const common = partsOf(unique[0] ?? '').filter((p) => unique.every((l) => partsOf(l).includes(p)));
+      expect(variantNames(labels).shared).toEqual(common);
+    }),
+  );
+});
+
+test('distinct labels get distinct names', () => {
+  fc.assert(
+    fc.property(rounds, (labels) => {
+      const { names } = variantNames(labels);
+      expect(new Set(names.values()).size).toBe(new Set(labels).size);
+    }),
+  );
+});
+
+test('one label: no shared line, and its full label is its name', () => {
+  fc.assert(
+    fc.property(label, fc.nat({ max: 3 }), (l, copies) => {
+      const { shared, names } = variantNames(Array(copies + 1).fill(l));
+      expect(shared).toEqual([]);
+      expect(names).toEqual(new Map([[l, l]]));
+    }),
+  );
 });

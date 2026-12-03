@@ -96,6 +96,6 @@ test('diag5 follows each test and clears the steps when it finishes', async () =
   }
   expect(transitions).toBe(12);
   expect(metroRows().map(({ row }) => row.match(/class="name"[^>]*>(?:<title>[^<]*<\/title>)?([^<]+)/)?.[1])).toEqual(
-    stations.map((_, i) => `Test ${i + 1} · Safari`),
+    stations.map((_, i) => `${i + 1} · Safari`),
   );
 });

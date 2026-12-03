@@ -75,9 +75,8 @@ const stationNames = (evaluate: <T>(expression: string) => Promise<T>) =>
 // The distinct part shows whole, with no ellipsis; the full label is the station's title.
 async function expectNames(evaluate: <T>(expression: string) => Promise<T>, twoVariants: boolean, context: string) {
   const [first, second] = await stationNames(evaluate);
-  expect.soft(first, context).toBe(twoVariants ? 'Test 1 · Index early' : 'Test 1 · Safari');
-  // A "Without ..." name on a row with results can still be cut at 390 px (open question, see the commit).
-  expect.soft(second, context).toMatch(twoVariants ? /^Test 2 · Without/ : /^Test 2 · Safari$/);
+  expect.soft(first, context).toBe(twoVariants ? '1 · Index early' : '1 · Safari');
+  expect.soft(second, context).toBe(twoVariants ? '2 · Without index early' : '2 · Safari');
 }
 
 async function shoot(page: <T = unknown>(method: string, params?: object) => Promise<T>, name: string) {

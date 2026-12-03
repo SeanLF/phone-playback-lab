@@ -10,7 +10,7 @@ import { type LiveStop, liveStop } from './standings.ts';
 
 const ROW = { head: 4, station: 46, stop: 30 };
 const LINE_X = 20;
-const TEXT_X = 66;
+const TEXT_X = 48;
 const DOT = { station: 7, stop: 4 } as const;
 // Right edge of each column, from the card's right edge.
 const COL = { first: 186, jump: 96, failed: 16 } as const;
@@ -57,14 +57,14 @@ function station(
   const slow = slowNote(t, s);
   const nameY = sub || slow ? y - 3 : y + 5;
   const full = pageLabel(t.page);
-  const name = `Test ${index + 1} · ${names.get(full) ?? full}`;
+  const name = `${index + 1} · ${names.get(full) ?? full}`;
   const first = open ? '' : fmtMs(s.firstPicture).replace('–', '');
   return svg`<g class="station ${t.status}" data-id=${t.test} tabindex="0" role="listitem"
-      aria-label=${`${name}. ${t.status}.${first ? ` First picture ${first}.` : ''} Typical jump ${fmtMs(s.typicalJump)}, ${s.failed} failed.`}>
+      aria-label=${`Test ${name}. ${t.status}.${first ? ` First picture ${first}.` : ''} Typical jump ${fmtMs(s.typicalJump)}, ${s.failed} failed.`}>
     <rect class="hit" x="0" y=${y - ROW.station / 2} width="100%" height=${ROW.station}></rect>
     ${t.status === 'running' ? svg`<circle class="active-ring" cx=${LINE_X} cy=${y} r="11"></circle>` : ''}
     <circle class="dot" cx=${LINE_X} cy=${y} r=${DOT.station}></circle>
-    <text class="name" x=${TEXT_X} y=${nameY} data-full=${name}><title>${`Test ${index + 1} · ${full}`}</title>${shown.get(t.test) ?? name}</text>
+    <text class="name" x=${TEXT_X} y=${nameY} data-full=${name}><title>${`${index + 1} · ${full}`}</title>${shown.get(t.test) ?? name}</text>
     ${sub ? svg`<text class="sub" x=${TEXT_X} y=${y + 13}>${sub}</text>` : ''}
     ${cell('first', nameY, first)}
     ${cell('jump', nameY, s.typicalJump === null ? '' : fmtMs(s.typicalJump))}
