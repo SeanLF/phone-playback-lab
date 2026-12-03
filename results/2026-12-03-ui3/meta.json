@@ -1,0 +1,33 @@
+{
+  "round": "ui3",
+  "label": "Wi-Fi, screen recorded, live-state fixes",
+  "started": "2026-12-03T01:12:03.318Z",
+  "link": "wifi",
+  "sim": null,
+  "variants": [
+    {
+      "page": "sws/index.html?seg=2&exact=1&tail=exact&seeks=777",
+      "arm": "sws2xt",
+      "label": "Safari, exact ranges, small index read"
+    },
+    {
+      "page": "sws/index.html?seg=2&exact=1&tail=exact&seeks=1553",
+      "arm": "sws2xt",
+      "label": "Safari, exact ranges, small index read"
+    },
+    {
+      "page": "sws/index.html?seg=2&exact=1&tail=exact&seeks=444",
+      "arm": "sws2xt",
+      "label": "Safari, exact ranges, small index read"
+    }
+  ],
+  "commit": "821a7f97a07462b354557fb0a47ba517a81458d5",
+  "device": "iPhone",
+  "media": [
+    {
+      "file": "media/long-h264-eac3.mkv",
+      "sha256": "f148d469083c25cabd514163d6c7aabd6413a6e1021bb5fa0c4d23ee74e6b965",
+      "matchesManifest": false
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "round": "dsk-early1",
+  "label": "Desktop WebKit, bad link (sim): current best vs index early",
+  "started": "2026-12-03T01:54:03.028Z",
+  "link": "sim",
+  "sim": {
+    "delayMs": 300,
+    "jitterMs": 150,
+    "slowPct": 0,
+    "bwKbps": 15000
+  },
+  "variants": [
+    {
+      "page": "sws/index.html?seg=2&exact=1&tail=exact&seeks=777",
+      "arm": "sws2xt",
+      "label": "Safari, exact ranges, small index read"
+    },
+    {
+      "page": "sws/index.html?seg=2&exact=1&tail=exact&seeks=777&index=early",
+      "arm": "sws2xte",
+      "label": "Safari, exact ranges, small index read, index early"
+    }
+  ],
+  "commit": "c5881a77d4388f23d80a64d5bfd8458e1569971f",
+  "device": "desktop-webkit",
+  "media": [
+    {
+      "file": "media/long-h264-eac3.mkv",
+      "sha256": "f148d469083c25cabd514163d6c7aabd6413a6e1021bb5fa0c4d23ee74e6b965",
+      "matchesManifest": false
+    }
+  ]
+}
