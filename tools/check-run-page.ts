@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Browser, Page } from 'playwright';
+import { pageArm } from '../ui/arms.ts';
 import { readStored, type Stored } from '../ui/events.ts';
 import { diag5 } from '../ui/run-diag5.fixture.ts';
 import { checkNoRepeats } from './screen-text.ts';
@@ -21,11 +22,13 @@ function feed(two: boolean): Stored[] {
   if (plan?.type !== 'plan') throw new Error('diag5 is missing its plan');
   const fourth = plan.tests[3]?.test;
   const cut = recorded.findIndex((e) => e.type === 'step-start' && e.test === fourth && e.jump === 2);
-  const events = recorded
-    .slice(0, cut + 1)
-    .map((e) =>
-      e.type === 'plan' ? { ...e, tests: e.tests.map((t, i) => (two && i % 2 === 0 ? { ...t, page: early } : t)) } : e,
-    );
+  const moved = new Set(two ? plan.tests.filter((_, i) => i % 2 === 0).map((t) => t.test) : []);
+  // A moved test also reports the arm its new page runs, as the test page would: labels come from it.
+  const events = recorded.slice(0, cut + 1).map((e): Stored => {
+    if (e.type === 'plan') return { ...e, tests: e.tests.map((t) => (moved.has(t.test) ? { ...t, page: early } : t)) };
+    if ((e.type === 'startup' || e.type === 'jump') && moved.has(e.test)) return { ...e, arm: pageArm(early) };
+    return e;
+  });
   const last = events.at(-1);
   if (!last) throw new Error('empty feed');
   const shift = Date.now() - 2000 - Date.parse(last.at);

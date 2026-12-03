@@ -69,7 +69,7 @@ export async function fakeRemote(server: string, o: FakeRemoteOptions): Promise<
       body: JSON.stringify(event),
     }).then(
       async (r) => {
-        if (!r.ok) log(`event refused: ${r.status} ${await r.text()}`);
+        if (!r.ok) log(`event refused: ${r.status} ${await r.text().catch(() => '(body lost)')}`);
       },
       // The server stopped (a test ended): like a beacon, the event is lost.
       (e: unknown) => log(`event lost: ${e instanceof Error ? e.message : String(e)}`),
@@ -205,7 +205,8 @@ export async function fakeRemote(server: string, o: FakeRemoteOptions): Promise<
     else if (line.startsWith('event:')) event = line.slice(6).trim();
     else if (!line.startsWith('data:')) return;
     else if (event === 'ping') answer();
-    else if (event === 'app') void swap(line.slice(5).trim());
+    // The server can stop (a test ended) while the swap reads build.json: the phone just stays as it is.
+    else if (event === 'app') swap(line.slice(5).trim()).catch(() => log('swap: server gone'));
     else if (event === 'view') views.push(line.slice(5).trim());
     else if (!silent) load(JSON.parse(line.slice(5)) as Go);
   };

@@ -3,7 +3,7 @@
 // Not tested: what json-render or Recharts draw from the spec.
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { pageLabel } from './arms.ts';
+import { pageArm, pageLabel } from './arms.ts';
 import { type LabEvent, readStored } from './events.ts';
 import { type RoundState, reduce, stops } from './round.ts';
 import { diag5 } from './run-diag5.fixture.ts';
@@ -36,14 +36,16 @@ const round = fc
     const targets = [777, 1553, 444];
     const events: Timed[] = [{ type: 'plan', round: 'r1', label: 'Wi-Fi round', tests, at: at(0) }];
     let clock = 1;
-    tests.forEach(({ test }, i) => {
+    tests.forEach(({ test, page }, i) => {
       if (i > finished) return;
+      // A test reports the arm its page runs, as the test page does.
+      const arm = pageArm(page);
       const over = i < finished;
       events.push({ type: 'test-start', test, at: at(clock++) });
       events.push({
         type: 'startup',
         test,
-        arm: 'x',
+        arm,
         firstFrameMs: ms[i] ?? null,
         clock: 'presented',
         duration: 1800,
@@ -56,7 +58,7 @@ const round = fc
         events.push({
           type: 'jump',
           test,
-          arm: 'x',
+          arm,
           to,
           ms: jump,
           advanceMs: jump,
