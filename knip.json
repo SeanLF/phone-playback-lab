@@ -6,7 +6,8 @@
     "serve.ts",
     "tools/{run,ctl,check-frameless,rvfc-repro,mascot-webp,fake-remote,media,bad-link-fixture,plan-graph,results-import}.ts"
   ],
-  "project": ["ui/**/*.ts", "server/**/*.ts", "spikes/**/*.ts", "tools/**/*.ts", "*.ts"],
+  "project": ["ui/**/*.ts", "ui/**/*.tsx", "server/**/*.ts", "spikes/**/*.ts", "tools/**/*.ts", "*.ts"],
   "ignoreBinaries": ["mise", "tailscale", "sips", "cwebp", "ffmpeg", "ffprobe", "safaridriver"],
-  "ignoreDependencies": ["@psv/pipeline"]
+  "ignore": ["ui/components/ui/**"],
+  "ignoreDependencies": ["@psv/pipeline", "shadcn"]
 }

@@ -1,7 +1,7 @@
 // The remote shows the screens the Mac describes (server/screens.ts, the control stream's `view` event), in
 // headless WebKit with www/ built (files served from disk, the streams stubbed). For a fake round at each
 // stage, the real screenFor's view goes to the remote, and what it draws must be the words and the panda
-// the phone showed before views: the pill and the pose's line. A view that is malformed or over 64 KB leaves
+// the phone showed before views: the pill and the pose. The screen has no line under the panda. A view that is malformed or over 64 KB leaves
 // the last screen up and sends a debug line to the Mac. Losing the stream shows the offline screen, and
 // the stream's return the last good one.
 import assert from 'node:assert/strict';
@@ -10,7 +10,7 @@ import type { Browser, Page } from 'playwright';
 import { screenFor } from '../server/screens.ts';
 import type { LabEvent, Stored } from '../ui/events.ts';
 import { reduce } from '../ui/round.ts';
-import { MAX_VIEW_BYTES } from '../ui/view.ts';
+import { MAX_VIEW_BYTES } from '../ui/view-spec.ts';
 
 const origin = 'http://views.test';
 const TYPES: Record<string, string> = { html: 'text/html', css: 'text/css', js: 'text/javascript' };
@@ -63,7 +63,8 @@ const jump = (test: string): LabEvent => ({
 const fold = (events: LabEvent[]) =>
   events.map((e, i): Stored => ({ ...e, at: new Date(T0 + i * 1000).toISOString() })).reduce(reduce, null);
 
-// Rounds as they are at each stage: the pill's words (ui/pill.ts) and the panda (ui/mood.ts). No line under the panda.
+// Rounds as they are at each stage, with what the phone showed for them before views: the pill's words
+// (ui/pill.ts) and the panda (ui/mood.ts).
 const whole = (fail: boolean): LabEvent[] => [
   plan,
   ...['a', 'b', 'c'].flatMap((t): LabEvent[] => [
@@ -74,8 +75,8 @@ const whole = (fail: boolean): LabEvent[] => [
       : [jump(t), { type: 'test-done', test: t } as const]),
   ]),
 ];
-const STAGES: { name: string; round: LabEvent[] | null; state: string; pill: string; pose: string }[] = [
-  { name: 'ready', round: null, state: 'ready', pill: 'Ready', pose: 'idle' },
+const STAGES: { name: string; round: LabEvent[] | null; pill: string; pose: string }[] = [
+  { name: 'ready', round: null, pill: 'Ready', pose: 'idle' },
   {
     name: 'testing',
     round: [
@@ -85,21 +86,19 @@ const STAGES: { name: string; round: LabEvent[] | null; state: string; pill: str
       { type: 'test-start', test: 'b' },
       startup('b'),
     ],
-    state: 'testing',
     pill: 'Test 2 of 3 · Jump 1 of 1',
     pose: 'measuring',
   },
-  { name: 'done', round: whole(false), state: 'done', pill: 'Round done · 3 tests', pose: 'cheer' },
-  { name: 'failed', round: whole(true), state: 'failed', pill: 'Round done · 1 failed', pose: 'worried' },
+  { name: 'done', round: whole(false), pill: 'Round done · 3 tests', pose: 'cheer' },
+  { name: 'failed', round: whole(true), pill: 'Round done · 1 failed', pose: 'worried' },
 ];
 
-async function shows(page: Page): Promise<{ state: string; pill: string; pose: string }> {
+async function shows(page: Page): Promise<{ pill: string; pose: string }> {
   return page.evaluate(`(() => {
     const view = document.querySelector('#view');
     return {
-      state: view.querySelector('.v-pill')?.dataset.state,
-      pill: view.querySelector('.v-pill')?.textContent.trim(),
-      pose: /redpanda\\/(\\w+)-/.exec(view.querySelector('img.mascot')?.getAttribute('src') ?? '')?.[1],
+      pill: view.querySelector('[data-slot="badge"]')?.textContent.trim(),
+      pose: /redpanda\\/(\\w+)-/.exec(view.querySelector('img')?.getAttribute('src') ?? '')?.[1],
     };
   })()`);
 }
@@ -124,23 +123,34 @@ export async function checkRemoteViews(browser: Browser): Promise<void> {
     await page.goto(`${origin}/remote.html`);
     await page.locator('#bar').waitFor({ state: 'attached' });
     // The stream opened but the Mac has sent no screen yet: nothing is drawn.
-    assert.equal(await page.locator('#view .v-stack').count(), 0, 'a screen before the Mac sent one');
+    assert.equal(await page.locator('#view > *').count(), 0, 'a screen before the Mac sent one');
 
     for (const s of STAGES) {
       await view(page, JSON.stringify(screenFor(s.round && fold(s.round), T0 + 60_000, T0)));
-      assert.deepEqual(await shows(page), { state: s.state, pill: s.pill, pose: s.pose }, `${s.name}: the screen`);
+      assert.deepEqual(await shows(page), { pill: s.pill, pose: s.pose }, `${s.name}: the screen`);
     }
-    // No text line under the panda on any stage.
-    assert.equal(await page.locator('#view .v-text').count(), 0, 'no line under the panda');
+    // The last stage is "failed": the pill is the one that says so, in the destructive variant, and nothing else is drawn.
+    assert.equal(
+      await page.locator('#view [data-slot="badge"][data-variant="destructive"]').count(),
+      1,
+      'the pill is red',
+    );
+    assert.equal(await page.locator('#view p').count(), 0, 'no line under the panda');
 
     const last = await shows(page);
-    const huge = JSON.stringify({ part: 'text', text: 'x'.repeat(MAX_VIEW_BYTES) });
+    const huge = JSON.stringify({
+      root: 'a',
+      elements: { a: { type: 'Text', props: { text: 'x'.repeat(MAX_VIEW_BYTES) } } },
+    });
     for (const [what, data] of [
       ['malformed JSON', '{"part":'],
-      ['unknown part', JSON.stringify({ part: 'stack', children: [{ part: 'dance' }] })],
+      ['unknown part', JSON.stringify({ root: 'a', elements: { a: { type: 'Dance', props: {}, children: [] } } })],
       [
-        'too deep',
-        JSON.stringify({ part: 'stack', children: [{ part: 'stack', children: [{ part: 'stack', children: [] }] }] }),
+        'unknown pose',
+        JSON.stringify({
+          root: 'a',
+          elements: { a: { type: 'Mascot', props: { pose: 'dance', size: 'large' }, children: [] } },
+        }),
       ],
       ['over 64 KB', huge],
     ] as const) {

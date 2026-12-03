@@ -1,0 +1,31 @@
+/* The Tailwind input for the screens json-render draws (ui/view-registry.tsx): rolldown.config.ts builds it into
+   www/view.css. No preflight, so lab.css and the app's own styles keep their element rules; the shadcn
+   components (ui/components/ui/, from the shadcn CLI, see components.json) take their colours from our lab.css variables, which already follow the phone's light or dark setting. */
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+@source "./ui";
+
+@theme inline {
+  --color-background: var(--bg);
+  --color-foreground: var(--fg);
+  --color-card: var(--card);
+  --color-card-foreground: var(--fg);
+  --color-popover: var(--card);
+  --color-popover-foreground: var(--fg);
+  --color-primary: var(--accent);
+  --color-primary-foreground: #fff;
+  --color-secondary: var(--seg);
+  --color-secondary-foreground: var(--fg);
+  --color-muted: var(--seg);
+  --color-muted-foreground: var(--muted);
+  --color-accent: var(--seg);
+  --color-accent-foreground: var(--fg);
+  --color-destructive: var(--bad);
+  --color-status-ok: var(--ok);
+  --color-status-run: var(--accent);
+  --color-status-bad: var(--bad);
+  --color-border: var(--sep);
+  --color-input: var(--sep);
+  --color-ring: var(--accent);
+  --font-sans: -apple-system, system-ui, sans-serif;
+}

@@ -1,20 +1,61 @@
-// The screen the remote shows between tests: a view the Mac sends on the control stream (`view` event,
-// server/screens.ts), drawn by ui/view-render.ts. A message that is too big or doesn't fit the catalog is
-// refused and the last good screen stays. Without the Mac, the phone draws its own offline screen.
-import { parseView, type View } from './view.ts';
-import { renderView } from './view-render.ts';
+// The screen the remote shows between tests: a json-render spec the Mac sends on the control stream (`view` event,
+// server/screens.ts), drawn by React into #view (ui/view-registry.tsx). A message that is too big or doesn't fit
+// the catalog is refused and the last good screen stays. Without the Mac, the phone draws its own offline screen.
+// stop() unmounts the React root, so a swapped-out app leaves nothing behind.
 
-const OFFLINE: View = {
-  part: 'stack',
-  children: [
-    { part: 'pill', state: 'offline', text: 'Offline' },
-    { part: 'mascot', pose: 'sleep', size: 'large' },
-    { part: 'text', text: 'The Mac is not answering. This page keeps trying.', tone: 'muted' },
-  ],
+import { flushSync } from 'react-dom';
+import { createRoot, type Root } from 'react-dom/client';
+import { view } from './view-registry.tsx';
+import { parseSpec, type ScreenSpec } from './view-spec.ts';
+
+const OFFLINE: ScreenSpec = {
+  root: 'screen',
+  elements: {
+    screen: {
+      type: 'Stack',
+      props: { direction: 'vertical', gap: 'md', align: 'center' },
+      children: ['pill', 'panda', 'line'],
+    },
+    pill: { type: 'Badge', props: { text: 'Offline', status: 'offline' }, children: [] },
+    panda: { type: 'Mascot', props: { pose: 'sleep', size: 'large' }, children: [] },
+    line: {
+      type: 'Text',
+      props: { text: 'The Mac is not answering. This page keeps trying.', tone: 'muted' },
+      children: [],
+    },
+  },
 };
 
+// React 19 listens for `selectionchange` on the document when a root is made, once per copy of React (the marker it
+// checks is a random key per copy), and its unmount never removes that listener. An app swap loads a new copy, so each
+// swap would leave the old copy, and the old app's bundle behind it, alive on the document. The listener is caught as
+// the root is made and removed with it (tools/check-remote-swap.ts counts what a swap leaves).
+function rootOn(into: HTMLElement): { root: Root; release: () => void } {
+  const caught: [string, EventListenerOrEventListenerObject, boolean | AddEventListenerOptions | undefined][] = [];
+  const add = document.addEventListener;
+  document.addEventListener = (
+    type: string,
+    fn: EventListenerOrEventListenerObject,
+    options?: boolean | AddEventListenerOptions,
+  ) => {
+    caught.push([type, fn, options]);
+    add.call(document, type, fn, options);
+  };
+  try {
+    return {
+      root: createRoot(into),
+      release: () => {
+        for (const [type, fn, options] of caught) document.removeEventListener(type, fn, options);
+      },
+    };
+  } finally {
+    document.addEventListener = add;
+  }
+}
+
 export function screenView(into: HTMLElement, beacon: (line: string) => void) {
-  let good: View | null = null;
+  const { root, release } = rootOn(into);
+  let good: ScreenSpec | null = null;
   let offline = false;
   let resolveFirst!: () => void;
   // Settles at the first screen drawn, good or offline.
@@ -22,21 +63,22 @@ export function screenView(into: HTMLElement, beacon: (line: string) => void) {
     resolveFirst = resolve;
   });
   const draw = () => {
-    const view = offline ? OFFLINE : good;
-    if (!view) return;
-    renderView(view, into);
+    const spec = offline ? OFFLINE : good;
+    if (!spec) return;
+    // Committed now, not at React's next tick: the skeleton lifts once a screen is in the document.
+    flushSync(() => root.render(view(spec)));
     resolveFirst();
   };
   return {
     first,
     // A `view` event's data.
     apply(data: string): void {
-      const r = parseView(data);
+      const r = parseSpec(data);
       if (!r.ok) {
         beacon(`view refused: ${r.why}`);
         return;
       }
-      good = r.view;
+      good = r.spec;
       offline = false;
       draw();
     },
@@ -45,6 +87,10 @@ export function screenView(into: HTMLElement, beacon: (line: string) => void) {
       if (on === offline) return;
       offline = on;
       draw();
+    },
+    stop: () => {
+      root.unmount();
+      release();
     },
   };
 }

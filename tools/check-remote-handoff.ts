@@ -5,9 +5,12 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Browser, Page, Route } from 'playwright';
 import { PNG } from 'pngjs';
+import { screenFor } from '../server/screens.ts';
 
 const origin = 'http://handoff.test';
 const testPage = '/sws/index.html';
+// The Mac's first view, as the control stream sends it on connect: the Ready screen.
+const READY = JSON.stringify(screenFor(null, 0, 0));
 const init = `
   globalThis.beacons = [];
   navigator.sendBeacon = (url, body) => { beacons.push([url, JSON.parse(body)]); return true; };
@@ -22,7 +25,7 @@ const init = `
       queueMicrotask(() => {
         this.dispatchEvent(new Event('open'));
         // The Mac's first view, as the control stream sends it on connect (server/screens.ts).
-        if (url.startsWith('/ctl/')) this.dispatchEvent(Object.assign(new Event('view'), { data: '{"part":"stack","children":[{"part":"pill","state":"ready","text":"Ready"},{"part":"mascot","pose":"idle","size":"large"},{"part":"text","text":"Ready"}]}' }));
+        if (url.startsWith('/ctl/')) this.dispatchEvent(Object.assign(new Event('view'), { data: ${JSON.stringify(READY)} }));
       });
     }
   };
@@ -35,7 +38,6 @@ function fulfill(route: Route, path: string, query: string): Promise<void> {
     !contentType ||
     ![
       '/remote.html',
-      '/mascot.css',
       '/view.css',
       '/lab.css',
       '/remote-app.css',

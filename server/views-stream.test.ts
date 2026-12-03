@@ -1,17 +1,16 @@
 // The Mac describes the phone's screens as views on the control stream: one when it connects, one at each
 // change as a round runs (server/screens.ts), seen here through the fake remote.
 import { afterEach, describe, expect, it } from 'vitest';
-import { parseView, type View } from '../ui/view.ts';
+import { parseSpec, propOf } from '../ui/view-spec.ts';
 import { round, start, stopAll, until } from './lab-harness.ts';
 
 afterEach(stopAll);
 
-type Words = Extract<View, { part: 'pill' }>;
 // A screen's pill text and panda pose.
 const words = (json: string) => {
-  const r = parseView(json);
-  if (!r.ok || r.view.part !== 'stack') throw new Error(`not a screen: ${json}`);
-  return r.view.children.map((c) => ('pose' in c ? c.pose : (c as Words).text));
+  const r = parseSpec(json);
+  if (!r.ok) throw new Error(`not a screen: ${json}`);
+  return [propOf(r.spec, 'pill', 'text'), propOf(r.spec, 'panda', 'pose')];
 };
 const READY = ['Ready', 'idle'];
 const DONE = ['Round done · 1 tests', 'cheer'];

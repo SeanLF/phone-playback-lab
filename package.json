@@ -10,7 +10,16 @@
   },
   "type": "module",
   "dependencies": {
-    "@observablehq/plot": "^0.6.19"
+    "@base-ui/react": "^1.9.0",
+    "@json-render/core": "^0.23.2",
+    "@json-render/react": "^0.23.2",
+    "@observablehq/plot": "^0.6.19",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwind-merge": "^3.7.3",
+    "zod": "^4.6.7"
   },
   "packageManager": "pnpm@10.33.0",
   "devDependencies": {
@@ -18,8 +27,11 @@
     "@hono/node-server": "^2.1.11",
     "@orpc/client": "^1.17.3",
     "@orpc/server": "^1.17.3",
+    "@tailwindcss/cli": "^4.3.5",
     "@types/node": "^26.6.11",
     "@types/pngjs": "^6.0.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "dependency-cruiser": "^18.9.0",
     "fast-check": "^4.11.0",
     "hono": "^4.13.23",
@@ -29,7 +41,9 @@
     "pngjs": "^7.0.0",
     "range-parser": "^2.0.0",
     "rolldown": "^1.4.0",
+    "shadcn": "^4.23.1",
     "simple-statistics": "^8.0.0",
+    "tailwindcss": "^4.3.5",
     "typescript": "7.1.0-beta",
     "valibot": "^1.5.0",
     "vitest": "^5.1.2"

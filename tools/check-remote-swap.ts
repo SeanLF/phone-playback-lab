@@ -7,11 +7,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import type { Browser, Page } from 'playwright';
+import { screenFor } from '../server/screens.ts';
 
 const origin = 'http://swap.test';
 const FILES: Record<string, string> = {
   '/remote.html': 'text/html',
-  '/mascot.css': 'text/css',
   '/view.css': 'text/css',
   '/lab.css': 'text/css',
   '/remote-app.css': 'text/css',
@@ -20,6 +20,8 @@ const FILES: Record<string, string> = {
 };
 
 // Page side: stubs that count what the remote opens, and what a swap must leave behind.
+// The Mac's first view, as the control stream sends it on connect: the Ready screen.
+const READY = JSON.stringify(screenFor(null, 0, 0));
 const init = `
   const live = { timers: new Map(), listeners: new Map() };
   let seq = 0;
@@ -73,7 +75,7 @@ const init = `
       queueMicrotask(() => {
         this.dispatchEvent(new Event('open'));
         // The Mac's first view, as the control stream sends it on connect (server/screens.ts).
-        if (url.startsWith('/ctl/')) this.dispatchEvent(Object.assign(new Event('view'), { data: '{"part":"stack","children":[{"part":"pill","state":"ready","text":"Ready"},{"part":"mascot","pose":"idle","size":"large"},{"part":"text","text":"Ready"}]}' }));
+        if (url.startsWith('/ctl/')) this.dispatchEvent(Object.assign(new Event('view'), { data: ${JSON.stringify(READY)} }));
       });
     }
     close() { this.closed = true; }

@@ -1,11 +1,10 @@
 import fc from 'fast-check';
-import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 import type { LabEvent, Stored } from '../ui/events.ts';
-import { RESULT_FOR_MS, SLEEP_AFTER_MS } from '../ui/mood.ts';
-import { DONE_FOR_MS } from '../ui/pill.ts';
+import { mood, RESULT_FOR_MS, SLEEP_AFTER_MS } from '../ui/mood.ts';
+import { DONE_FOR_MS, pill as pillOfRound } from '../ui/pill.ts';
 import { reduce } from '../ui/round.ts';
-import { MAX_VIEW_BYTES, View } from '../ui/view.ts';
+import { MAX_VIEW_BYTES, parseSpec, propOf } from '../ui/view-spec.ts';
 import { screenFor, screens } from './screens.ts';
 
 const T0 = Date.parse('2026-12-02T18:00:00.000Z');
@@ -48,12 +47,17 @@ const ok = (test: string): LabEvent => ({ type: 'test-done', test });
 const bad = (test: string): LabEvent => ({ type: 'test-failed', test, reason: 'x' });
 
 // The pill and the panda, and nothing else.
-const screen = (pill: [string, string], pose: string) => ({
-  part: 'stack',
-  children: [
-    { part: 'pill', state: pill[0], text: pill[1] },
-    { part: 'mascot', pose, size: 'large' },
-  ],
+const screen = (pill: [status: string, text: string], pose: string) => ({
+  root: 'screen',
+  elements: {
+    screen: {
+      type: 'Stack',
+      props: { direction: 'vertical', gap: 'md', align: 'center' },
+      children: ['pill', 'panda'],
+    },
+    pill: { type: 'Badge', props: { text: pill[1], status: pill[0] }, children: [] },
+    panda: { type: 'Mascot', props: { pose, size: 'large' }, children: [] },
+  },
 });
 
 const finished = (fail: boolean) =>
@@ -121,12 +125,6 @@ const stateArb = fc.record({
 
 const foldAll = (events: LabEvent[]) => fold(events.map((e, i): [number, LabEvent] => [i, e]));
 
-// The pill part of a screen, read as a plain object so the tests can look at its fields.
-const pillOf = (view: ReturnType<typeof screenFor>) => {
-  if (view.part !== 'stack') throw new Error('not a stack');
-  return view.children[0];
-};
-
 describe('screenFor', () => {
   it('is Ready with the idle panda before any round', () => {
     expect(screenFor(null, T0, SINCE)).toEqual(screen(['ready', 'Ready'], 'idle'));
@@ -177,21 +175,49 @@ describe('screenFor', () => {
     expect(screenFor(null, SINCE + SLEEP_AFTER_MS + 1, SINCE)).toEqual(screen(['ready', 'Ready'], 'sleep'));
   });
 
-  it('always makes a valid view, far under the cap', () => {
-    for (const r of [null, fold([[0, plan]]), finished(true)]) {
-      const view = screenFor(r, at0(40), SINCE);
-      expect(v.safeParse(View, view).success).toBe(true);
-      expect(JSON.stringify(view).length).toBeLessThan(MAX_VIEW_BYTES / 100);
-    }
-  });
-
-  it('is always a pill then a mascot, with no text line, whatever the round', () => {
+  it('always makes a spec the catalog accepts, far under the cap', () => {
     fc.assert(
       fc.property(stateArb, ({ round, now, sinceAgo }) => {
-        const view = screenFor(round && foldAll(round.events), T0 + now * 1000, T0 - sinceAgo * 1000);
-        expect(view.part).toBe('stack');
-        if (view.part !== 'stack') return;
-        expect(view.children.map((c) => c.part)).toEqual(['pill', 'mascot']);
+        const json = JSON.stringify(screenFor(round && foldAll(round.events), T0 + now * 1000, T0 - sinceAgo * 1000));
+        expect(parseSpec(json)).toMatchObject({ ok: true });
+        expect(json.length).toBeLessThan(MAX_VIEW_BYTES / 50);
+      }),
+    );
+  });
+
+  it('is pure: the same round and time give the same screen, and the round is left as it was', () => {
+    fc.assert(
+      fc.property(stateArb, ({ round, now, sinceAgo }) => {
+        const folded = round && foldAll(round.events);
+        const before = structuredClone(folded);
+        const args = [T0 + now * 1000, T0 - sinceAgo * 1000] as const;
+        expect(screenFor(folded, ...args)).toEqual(screenFor(folded, ...args));
+        expect(folded).toEqual(before);
+      }),
+    );
+  });
+
+  it('is always a pill then a panda, with no text line, whatever the round', () => {
+    fc.assert(
+      fc.property(stateArb, ({ round, now, sinceAgo }) => {
+        const { elements } = screenFor(round && foldAll(round.events), T0 + now * 1000, T0 - sinceAgo * 1000);
+        expect(Object.keys(elements).sort()).toEqual(['panda', 'pill', 'screen']);
+        expect(elements['screen']?.children).toEqual(['pill', 'panda']);
+      }),
+    );
+  });
+
+  it('shows the pill and the panda the round calls for', () => {
+    fc.assert(
+      fc.property(stateArb, ({ round, now, sinceAgo }) => {
+        const folded = round && foldAll(round.events);
+        const at = T0 + now * 1000;
+        const since = T0 - sinceAgo * 1000;
+        const spec = screenFor(folded, at, since);
+        const p = folded && pillOfRound(folded, at);
+        expect(propOf(spec, 'pill', 'text')).toBe(p && p.state !== 'ready' ? p.text : 'Ready');
+        expect(propOf(spec, 'pill', 'status') === 'failed').toBe(p?.state === 'done' && p.failed > 0);
+        expect(propOf(spec, 'panda', 'pose')).toBe(mood(folded, at, since).pose);
       }),
     );
   });
@@ -203,8 +229,8 @@ describe('screenFor', () => {
       fc.property(failedRound, fc.integer({ min: 0, max: DONE_FOR_MS - 1 }), ({ events, failed }, offset) => {
         const last = events.length - 1;
         const view = screenFor(foldAll(events), at0(last) + offset, SINCE);
-        expect(pillOf(view)).toMatchObject({ state: 'failed' });
-        expect((pillOf(view) as { text: string }).text).toContain(`${failed} failed`);
+        expect(propOf(view, 'pill', 'status')).toBe('failed');
+        expect(propOf(view, 'pill', 'text')).toContain(`${failed} failed`);
       }),
     );
   });
@@ -212,7 +238,8 @@ describe('screenFor', () => {
 
 describe('screens', () => {
   const stored = (e: LabEvent): Stored => ({ ...e, at: new Date().toISOString() });
-  const pill = (json: string) => (JSON.parse(json) as { children: { text?: string }[] }).children[0]?.text;
+  const pill = (json: string) =>
+    (JSON.parse(json) as { elements: { pill: { props: { text: string } } } }).elements.pill.props.text;
 
   it('pushes when the screen changes, not when an event leaves it as it was', () => {
     const pushed: string[] = [];

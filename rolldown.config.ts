@@ -1,5 +1,6 @@
 // Builds every browser script from TypeScript into www/ (git-ignored outputs).
 // Pages are ES modules; Service Workers are classic scripts (IIFE) at fixed paths.
+import { spawnSync } from 'node:child_process';
 import { cpSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin, type RolldownOptions } from 'rolldown';
@@ -7,6 +8,14 @@ import { writeBankPages } from './server/bank-pages.ts';
 import { partsHash, playsvideo, sourcesHash, writeStamp } from './server/build-stamp.ts';
 
 const at = (p: string) => fileURLToPath(new URL(p, import.meta.url));
+// The screens json-render draws are styled by Tailwind v4 (tailwind.css): its CLI scans the sources and writes
+// www/view.css before the builds, and the remote app's hash covers that file.
+const tailwind = spawnSync('pnpm', ['exec', 'tailwindcss', '-i', 'tailwind.css', '-o', 'www/view.css', '--minify'], {
+  cwd: fileURLToPath(new URL('.', import.meta.url)),
+  encoding: 'utf8',
+});
+if (tailwind.status !== 0) throw new Error(`tailwindcss failed: ${tailwind.stderr}`);
+
 // playsvideo sources: the byte-range branch for the Service Worker, the built current player for psvm.
 const { src: PSV_SRC, build: PSV_BUILD } = playsvideo(at('.'));
 
@@ -96,7 +105,7 @@ export default defineConfig([
   // changes the loader's files.
   page({ 'remote-loader': 'ui/remote-loader.ts' }, 'www', {}, [stamp('shell', SHELL_PLACEHOLDER, ['www/remote.html'])]),
   page({ 'remote-app': 'ui/remote-app.ts' }, 'www', {}, [
-    stamp('app', APP_PLACEHOLDER, ['www/remote-app.css', 'www/lab.css', 'www/mascot.css', 'www/view.css']),
+    stamp('app', APP_PLACEHOLDER, ['www/remote-app.css', 'www/lab.css', 'www/view.css']),
   ]),
   page({ page: 'ui/sws-page.ts' }, 'www/sws'),
   // ui/sws.ts alone, for the remote to import and run without an iframe (ui/slots.ts): a build of its own, so

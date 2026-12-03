@@ -20,7 +20,7 @@ import { csrf } from 'hono/csrf';
 import { type SSEStreamingApi, streamSSE } from 'hono/streaming';
 import type { LabEvent, Stored } from '../ui/events.ts';
 import type { Go } from '../ui/slots.ts';
-import { MAX_VIEW_BYTES } from '../ui/view.ts';
+import { MAX_VIEW_BYTES } from '../ui/view-spec.ts';
 
 type Screen = Extract<LabEvent, { type: 'screen' }>['state'];
 
@@ -74,7 +74,7 @@ export interface Phones {
   announce: (to: string, app: string) => Promise<number>;
   // Feeds the phones' own events (screen, remote) into their state.
   observe: (e: Stored) => void;
-  // Sends every stream the screen it shows between tests (a `view` event, ui/view.ts), unless it has it already.
+  // Sends every stream the screen it shows between tests (a `view` event, ui/view-spec.ts), unless it has it already.
   showView: (json: string) => Promise<void>;
 }
 

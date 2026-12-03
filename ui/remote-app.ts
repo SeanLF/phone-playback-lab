@@ -24,7 +24,7 @@ declare const LAB_APP: string;
 export const hash = LAB_APP;
 
 const SKELETON_MAX_MS = 5000;
-const STYLES = ['/lab.css', '/mascot.css', '/view.css', '/remote-app.css'];
+const STYLES = ['/lab.css', '/view.css', '/remote-app.css'];
 
 // Resolves at the stream's first open or error.
 function firstConnection(source: EventSource, signal: AbortSignal): Promise<void> {
@@ -98,6 +98,7 @@ async function startApp(ctx: Ctx, life: AbortController): Promise<void> {
   const shown = frames(ctx.slot, { round: () => round, progress: showProgress, status, idle });
   signal.addEventListener('abort', () => {
     shown.stop();
+    screen.stop();
   });
 
   const wake = ctx.wake.note();
