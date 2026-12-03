@@ -24,7 +24,7 @@
   .frame-slot[data-pending]::after, #solo > main:empty::before {
     content: ""; display: block; aspect-ratio: 16 / 9; border-radius: 8px; background: var(--video-bg);
   }
-  .frame-slot[data-pending]::after { position: absolute; top: 40px; inset-inline: 12px; pointer-events: none; }
+  .frame-slot[data-pending]::after { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 40px); inset-inline: 12px; pointer-events: none; }
   .pill {
     position: fixed; z-index: 2; top: calc(env(safe-area-inset-top, 0px) + 4px); left: 50%; transform: translateX(-50%);
     max-width: calc(100% - 24px); display: flex; align-items: center; gap: 7px; padding: 5px 12px;

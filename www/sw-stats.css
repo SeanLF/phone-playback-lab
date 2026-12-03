@@ -27,8 +27,6 @@
 @keyframes ring-seek { from { rotate: -90deg; } to { rotate: 270deg; } }
 /* With the stats panel open the centre is taken: the ring sits at the bottom instead. */
 .player:has(.sw-stats.open) .load-ring { top: auto; bottom: 12px; translate: -50% 0; }
-/* The ring speaks for the status chip while it shows (ui/player-status.ts keeps errors). */
-.player:has(.load-ring.on) .player-status:not([data-kind="error"]) { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .load-ring, .load-ring.on { scale: 1; transition: opacity 150ms ease; }
   .load-ring .arc { transition: none; }

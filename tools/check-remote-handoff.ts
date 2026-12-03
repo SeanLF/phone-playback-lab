@@ -9,6 +9,8 @@ import { PNG } from 'pngjs';
 const origin = 'http://handoff.test';
 const testPage = '/sws/index.html';
 const init = `
+  globalThis.beacons = [];
+  navigator.sendBeacon = (url, body) => { beacons.push([url, JSON.parse(body)]); return true; };
   Object.defineProperty(navigator, 'serviceWorker', { value: { register: () => new Promise(() => {}) } });
   Object.defineProperty(navigator, 'wakeLock', { value: {
     request: async () => Object.assign(new EventTarget(), { released: false })
@@ -66,16 +68,48 @@ async function paintedBox(page: Page, box: Box, shot: string): Promise<void> {
   assert.notEqual(rgb(box.x + box.width / 2, box.y + box.height + 2), '0,0,0', `${shot}: black below the box`);
 }
 
+async function checkFailedHandoffs(page: Page, shot: string): Promise<void> {
+  const pending = page.locator('.frame-slot[data-pending]');
+  for (const failure of ['error', 'timeout']) {
+    const url = `${testPage}?r=stalled-${failure}`;
+    const requested = page.waitForRequest(origin + url);
+    await go(page, url);
+    await requested;
+    assert.equal(await pending.count(), 1, `${failure}: the frame should start pending`);
+    if (failure === 'error') await page.locator('#f').dispatchEvent('error');
+    else await page.clock.fastForward(5000);
+    assert.equal(await pending.count(), 0, `${failure}: the pending frame still covers the test`);
+  }
+
+  await go(page, `${testPage}?r=failed-import&frame=0`);
+  const state = page.locator('#solo p[role="status"]');
+  await state.waitFor({ timeout: 3000 });
+  assert.equal(await state.textContent(), 'Failed: The test page could not load');
+  assert.equal(await page.locator('#solo > main:empty').count(), 0);
+  assert(
+    await page.evaluate<boolean>(`beacons.some(([url, event]) => url === '/events' &&
+      event.type === 'test-failed' && event.test === 'failed-import' &&
+      event.reason.startsWith("Its module didn't load: "))`),
+  );
+  await page.screenshot({ path: shot, scale: 'css' });
+}
+
 export async function checkRemoteHandoff(browser: Browser, output: string): Promise<void> {
   for (const colorScheme of ['light', 'dark'] as const) {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme });
     const framed = hold();
     const frameless = hold();
+    const stalled = hold();
     try {
       await page.addInitScript(init);
       await page.route(`${origin}/**`, async (route) => {
         const { pathname, search } = new URL(route.request().url());
         if (pathname === '/sws/page.js' && search === '?next') await framed.ready;
+        if (pathname === testPage && search.startsWith('?r=stalled-')) {
+          await stalled.ready;
+          return route.abort();
+        }
+        if (pathname === '/sws/test.js' && search === '?mount=2') return route.fulfill({ status: 404 });
         if (pathname === '/sws/test.js') await frameless.ready;
         await fulfill(route, pathname, search);
       });
@@ -109,9 +143,12 @@ export async function checkRemoteHandoff(browser: Browser, output: string): Prom
       assert.deepEqual(await soloVideo.boundingBox(), box);
       assert.equal(await page.locator('#solo p[role="status"]').textContent(), 'Loading');
       assert(await page.locator('#bar').isVisible());
+      await page.clock.install();
+      await checkFailedHandoffs(page, join(output, `frameless-failed-${colorScheme}.png`));
     } finally {
       framed.release();
       frameless.release();
+      stalled.release();
       await page.close();
     }
   }

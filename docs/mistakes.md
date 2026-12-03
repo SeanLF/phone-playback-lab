@@ -23,3 +23,9 @@ One row per agent mistake that Sean or a reviewer corrected. On the second occur
 | 2026-12-02 | A commit failed on a lint error, but the command filtered its output to the success line, so the failure went unseen and round diag5 ran on pages without the change it was meant to test. | 1 | — |
 | 2026-12-02 | The diagnosis of "no picture after jumps" was stated from one pair of tests (tail mode) and then from one round (load-time, audio gap); each was overturned by the next round. | 1 | — |
 | 2026-12-02 | For a day of rounds (base1–diag13), "no picture after a jump" was reported and chased as a playback failure on one detector (requestVideoFrameCallback) without checking the screen; the picture was playing and only the callbacks had stopped (diag14 canvas check, a screen mirror in diag16). | 1 | — |
+| 2026-12-02 | Removing the phone report deleted the shared `.sr` rule, exposing the comparison caption and probe headings. | 1 | `tools/check-appearance.ts` checks the rendered comparison caption |
+| 2026-12-02 | Removing the phone chip left a public `fail` method and a stats stylesheet rule without consumers. | 1 | — |
+| 2026-12-02 | The phone report cleanup left stale instructions about its results and player chip. | 1 | — |
+| 2026-12-02 | The framed handoff kept its placeholder indefinitely when the matching page failed to load. | 1 | `tools/check-remote-handoff.ts` dispatches a frame error and advances the timeout |
+| 2026-12-02 | The frameless handoff sent its module failure to the Mac and left the placeholder on the phone. | 1 | `tools/check-remote-handoff.ts` serves the module with a 404 |
+| 2026-12-02 | The framed placeholder omitted the test page's top safe-area inset. | 1 | — |

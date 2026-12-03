@@ -50,9 +50,21 @@ function background(image: PNG): string {
 
 async function fresh(page: Page, path: string, scheme: Scheme, name: string): Promise<string> {
   await page.emulateMedia({ colorScheme: scheme });
-  const response = await page.goto(origin + path);
+  const compare = path === '/compare/';
+  const response = await page.goto(origin + path + (compare ? '?data=2026-12-02-diag14' : ''));
   if (!response?.ok()) throw new Error(`${path} returned ${response?.status()}`);
   if (path === '/run/') await page.getByRole('heading', { name: 'No round running' }).waitFor();
+  if (compare) {
+    await page.locator('caption').waitFor({ state: 'attached' });
+    // A clipped caption has a layout box and is still exposed to screen readers.
+    const clipped = await page.evaluate<boolean>(`(() => {
+      const caption = document.querySelector('caption');
+      const css = getComputedStyle(caption);
+      return css.position === 'absolute' && css.clipPath === 'inset(50%)' &&
+        css.width === '1px' && css.height === '1px' && css.overflow === 'hidden';
+    })()`);
+    check(clipped, `${name}: the comparison caption is visible`);
+  }
   if (path === '/remote.html') {
     await page.locator('#bar').waitFor();
     await page.locator('#f').waitFor();

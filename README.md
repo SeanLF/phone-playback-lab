@@ -83,7 +83,8 @@ not endorse this project.
   strip of jump times so far (`ui/run.ts`, `ui/run-view.ts`, `ui/metro.ts`, `ui/strip.ts`, `ui/standings.ts`).
 - `ui/arms.ts`: every variant's name, long and short; the live page, the comparison page and the pill use it.
 - `ui/`: page code. `measure.ts` times startup and jumps from the compositor's frame times (also as
-  User Timing measures), `report.ts` shows results on the page and sends them as events,
+  User Timing measures), `report.ts` shows the test state and sends measurements and debug lines as events
+  for the Mac's `/run/` and `/compare/` pages,
   `round.ts` folds events into a round's state (pill, live page and results share it).
 - `tools/run.ts`: starts a round (`round.start`; up to 3 tests at once with `--concurrency`), prints the
   preflight's refusals or follows it to the end; Ctrl-C aborts it. The server writes `runs/<name>.jsonl`

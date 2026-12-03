@@ -1,6 +1,7 @@
 # Wiring the progress ring and stats overlay
 
-From the agent that built them (branch worktree-agent-a0794885db6f12b3e). About 20 lines.
+The prototype runs at `/stats-demo/`. These notes preserve the proposal from #8. The 2026-12-02 decision in
+`docs/decisions.md` keeps the phone test view to the video and one state line.
 
 **spikes/sw-hls/sw.ts**
 - `const stats = new BroadcastChannel('sws-stats')`; timestamps `performance.timeOrigin + performance.now()`.
@@ -12,17 +13,16 @@ From the agent that built them (branch worktree-agent-a0794885db6f12b3e). About 
   `done(ttfb, got, ms)` → `request-timing`.
 - On `s.window.abort()` (a jump): post `bytesSoFar: 0` for segments whose bytes were dropped.
 
-**ui/sws.ts** (after `attachPlayerStatus(v)`, before `v.src = …`)
+**Proposed page hookup** (after mounting the video inside `player`, before assigning its source)
 ```ts
 const model = new LoadProgress(SAFARI_HLS);
 attachLoadRing(v, model);
-const stats = mountStatsOverlay(v, v.parentElement as HTMLElement, q.get('stats') === '1');
+const stats = mountStatsOverlay(v, player, q.get('stats') === '1');
 new BroadcastChannel(SW_STATS_CHANNEL).onmessage = (e) => {
   const m = parseSwStat(e.data);
   if (m) { model.feed(m); stats.feed(m); }
 };
 ```
-**www/sws/index.html**: `<link rel="stylesheet" href="/sw-stats.css">` after lab.css. Then remove the
-`@public` tag on `attachLoadRing`.
+The prototype loads `/sw-stats.css` after `/lab.css`.
 
 Honest only with exact ranges (`?exact=1`): without them the SW reads past each segment's span.

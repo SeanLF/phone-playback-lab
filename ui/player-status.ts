@@ -41,7 +41,7 @@ const MEDIA_ERRORS: Record<number, string> = {
   4: 'This format is not supported',
 };
 
-export function attachPlayerStatus(v: HTMLVideoElement): { fail(reason: string): void } {
+export function attachPlayerStatus(v: HTMLVideoElement): void {
   const wrap = document.createElement('div');
   wrap.className = 'player';
   v.replaceWith(wrap);
@@ -65,22 +65,19 @@ export function attachPlayerStatus(v: HTMLVideoElement): { fail(reason: string):
     text.textContent = label(state);
     reason.textContent = state.kind === 'error' ? state.reason : '';
   };
-  const show = (next: State) => {
+  const show = (next: Exclude<State, { kind: 'error' }>) => {
     if (state?.kind === 'error') return; // errors stay
     state = next;
     clearTimeout(hideTimer);
     hideTimer = undefined;
     if (chip.classList.contains('on')) return render();
     if (showTimer !== undefined) return;
-    showTimer = setTimeout(
-      () => {
-        showTimer = undefined;
-        render();
-        chip.classList.add('on');
-        shownAt = performance.now();
-      },
-      next.kind === 'error' ? 0 : SHOW_AFTER_MS,
-    );
+    showTimer = setTimeout(() => {
+      showTimer = undefined;
+      render();
+      chip.classList.add('on');
+      shownAt = performance.now();
+    }, SHOW_AFTER_MS);
   };
   const hide = () => {
     if (!state || state.kind === 'error') return;
@@ -119,18 +116,15 @@ export function attachPlayerStatus(v: HTMLVideoElement): { fail(reason: string):
   v.addEventListener('pause', () => {
     if (!v.seeking && v.readyState >= 2) hide();
   });
+  // The slow-response probe needs to show when the player gives up on a held segment.
   v.addEventListener('error', () => {
-    const e = v.error;
-    fail(e ? (MEDIA_ERRORS[e.code] ?? `Error ${e.code}`) : 'Unknown error');
-  });
-  function fail(why: string) {
     clearTimeout(showTimer);
     showTimer = undefined;
     clearTimeout(hideTimer);
     hideTimer = undefined;
-    state = { kind: 'error', reason: why };
+    const e = v.error;
+    state = { kind: 'error', reason: e ? (MEDIA_ERRORS[e.code] ?? `Error ${e.code}`) : 'Unknown error' };
     render();
     chip.classList.add('on');
-  }
-  return { fail };
+  });
 }

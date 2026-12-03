@@ -50,15 +50,29 @@ function firstConnection(source: EventSource): Promise<void> {
 // The frames on screen, by slot; slot 0 is always #f. Frames past a layout's size are removed, which
 // unloads their pages and stops their video.
 const frames: HTMLIFrameElement[] = [frame];
+const FRAME_PENDING_MS = 5000;
+const pendingTimers = new WeakMap<HTMLIFrameElement, number>();
+
+function clearPending(f: HTMLIFrameElement): void {
+  clearTimeout(pendingTimers.get(f));
+  pendingTimers.delete(f);
+  f.parentElement?.removeAttribute('data-pending');
+}
+
 function watchFrame(f: HTMLIFrameElement): void {
   f.addEventListener('load', () => {
     // An about:blank or earlier document's load must not uncover the pending test.
-    if (f.contentDocument?.URL === f.src) f.parentElement?.removeAttribute('data-pending');
+    if (f.contentDocument?.URL === f.src) clearPending(f);
   });
+  f.addEventListener('error', () => clearPending(f));
 }
 watchFrame(frame);
+
 function layout(of: number): void {
-  for (const f of frames.splice(of)) f.parentElement?.remove();
+  for (const f of frames.splice(of)) {
+    clearPending(f);
+    f.parentElement?.remove();
+  }
   while (frames.length < of) {
     const f = frame.cloneNode(false) as HTMLIFrameElement;
     f.removeAttribute('id');
@@ -164,7 +178,7 @@ function unmount(): void {
 // Runs a test page's module here: the frames are emptied (their pages unload, their video stops) and hidden.
 async function frameless(page: URL, module: string): Promise<void> {
   layout(1);
-  frame.parentElement?.removeAttribute('data-pending');
+  clearPending(frame);
   frame.src = 'about:blank';
   framesBox.hidden = true;
   solo.hidden = false;
@@ -178,8 +192,14 @@ async function frameless(page: URL, module: string): Promise<void> {
     solitary = m.run(main, page.searchParams, true);
     if (!round) status('running', solitary.title);
   } catch (e) {
-    if (test && main.isConnected)
-      send({ type: 'test-failed', test, reason: `Its module didn't load: ${String(e)}`.slice(0, 300) });
+    if (!main.isConnected) return;
+    const state = document.createElement('p');
+    state.className = 'state failed';
+    state.setAttribute('role', 'status');
+    state.textContent = 'Failed: The test page could not load';
+    main.replaceChildren(state);
+    if (!round) status('connected', 'Connected');
+    if (test) send({ type: 'test-failed', test, reason: `Its module didn't load: ${String(e)}`.slice(0, 300) });
   }
 }
 document.title = `Test remote: ${id}`;
@@ -218,7 +238,14 @@ control.addEventListener('message', (e: MessageEvent<string>) => {
   layout(at.of);
   const target = frames[at.slot];
   if (target) {
-    target.parentElement?.toggleAttribute('data-pending', page.pathname !== '/idle.html');
+    clearPending(target);
+    if (page.pathname !== '/idle.html') {
+      target.parentElement?.setAttribute('data-pending', '');
+      pendingTimers.set(
+        target,
+        window.setTimeout(() => clearPending(target), FRAME_PENDING_MS),
+      );
+    }
     target.src = page.href;
   }
   beacon(at.of > 1 ? `go ${go} slot ${at.slot + 1} of ${at.of}` : `go ${go}`);
