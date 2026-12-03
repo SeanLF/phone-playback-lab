@@ -34,6 +34,7 @@ www/remote-loader.js
 www/remote-app.js
 www/build.json
 www/sws/page.js
+www/sws/listen/page.js
 www/sws/test.js
 www/swhold/page.js
 www/direct/page.js

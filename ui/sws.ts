@@ -30,7 +30,7 @@ export interface TestRun {
 // The video's address: the Service Worker's playlist for the file and the variant the query asks for. ?r (the
 // test id) rides on the worker's byte-range requests, for the Mac's request log; ?fresh drops the worker's
 // cached session, so every run starts cold.
-function playlist(q: URLSearchParams): string {
+export function playlist(q: URLSearchParams): string {
   const seg = Number(q.get('seg') ?? 2),
     ahead = Number(q.get('ahead') ?? 0),
     bw = q.get('bw'),
@@ -48,7 +48,7 @@ function playlist(q: URLSearchParams): string {
 }
 
 // Registers the Service Worker and waits until it controls the page; false if the test was stopped meanwhile.
-async function workerControls(stopped: () => boolean): Promise<boolean> {
+export async function workerControls(stopped: () => boolean): Promise<boolean> {
   const reg = await navigator.serviceWorker.register('/sws/sw.js', { scope: '/sws/' });
   await reg.update(); // pick up a rebuilt sw.js before measuring
   if (stopped()) return false;
