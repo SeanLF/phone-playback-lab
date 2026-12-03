@@ -15,8 +15,13 @@ function part(view: View): TemplateResult {
     case 'text':
       return html`<p class="v-text" data-tone=${view.tone ?? 'plain'}>${view.text}</p>`;
     case 'table': {
-      // A column of numbers is right-aligned throughout, a stray text cell in it too.
-      const num = (i: number) => view.rows.some((row) => typeof row[i] === 'number');
+      // A column of numbers is right-aligned throughout, a stray text cell in it too. Found in one pass over the rows.
+      const numeric = new Set<number>();
+      for (const row of view.rows)
+        row.forEach((cell, i) => {
+          if (typeof cell === 'number') numeric.add(i);
+        });
+      const num = (i: number) => numeric.has(i);
       return html`<table class="results v-table">
         <caption class="sr">${view.caption}</caption>
         ${

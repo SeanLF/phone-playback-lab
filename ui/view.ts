@@ -13,18 +13,9 @@ const POSES = ['measuring', 'cheer', 'worried', 'idle', 'sleep'] as const satisf
 const _posesMatch: Pose extends (typeof POSES)[number] ? true : never = true;
 void _posesMatch;
 
-export type View =
-  | { part: 'stack'; children: View[] }
-  | { part: 'pill'; state: 'ready' | 'testing' | 'done' | 'failed' | 'offline'; text: string }
-  | { part: 'mascot'; pose: Pose; size: 'large' | 'small' }
-  | { part: 'text'; text: string; tone?: 'plain' | 'muted' | 'bad' | undefined }
-  | { part: 'table'; caption: string; columns: string[]; rows: (string | number)[][] };
-
-export const View: v.GenericSchema<View> = v.variant('part', [
-  v.object({
-    part: v.literal('stack'),
-    children: v.pipe(v.array(v.lazy(() => View)), v.maxLength(MAX_CHILDREN)),
-  }),
+// A leaf is any part that is not a stack. Stacks nest at most two levels: a stack holds leaves and
+// inner stacks, an inner stack holds only leaves. No recursion, so a payload can't overflow the parser.
+const Leaf = v.variant('part', [
   v.object({
     part: v.literal('pill'),
     state: v.picklist(['ready', 'testing', 'done', 'failed', 'offline']),
@@ -42,3 +33,16 @@ export const View: v.GenericSchema<View> = v.variant('part', [
     ),
   }),
 ]);
+
+const InnerStack = v.object({
+  part: v.literal('stack'),
+  children: v.pipe(v.array(Leaf), v.maxLength(MAX_CHILDREN)),
+});
+
+const Stack = v.object({
+  part: v.literal('stack'),
+  children: v.pipe(v.array(v.union([Leaf, InnerStack])), v.maxLength(MAX_CHILDREN)),
+});
+
+export const View = v.union([Leaf, Stack]);
+export type View = v.InferOutput<typeof View>;

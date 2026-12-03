@@ -13,9 +13,21 @@ describe('View', () => {
     { part: 'table', caption: 'c', columns: ['a', 'b'], rows: [['x', 1]] },
     { part: 'stack', children: [] },
   ];
-  it('accepts each part and a nested stack', () => {
+  it('accepts each part and a stack nested two levels', () => {
     for (const p of parts) expect(ok(p)).toBe(true);
-    expect(ok({ part: 'stack', children: [parts[0], { part: 'stack', children: parts }] })).toBe(true);
+    const leaves = parts.slice(0, 5);
+    expect(ok({ part: 'stack', children: [parts[0], { part: 'stack', children: leaves }] })).toBe(true);
+    expect(ok({ part: 'stack', children: [{ part: 'stack', children: [{ part: 'text', text: 'x' }] }] })).toBe(true);
+  });
+  it('refuses a stack nested three levels deep', () => {
+    const text = { part: 'text', text: 'x' };
+    expect(ok({ part: 'stack', children: [{ part: 'stack', children: [{ part: 'stack', children: [text] }] }] })).toBe(
+      false,
+    );
+    expect(ok({ part: 'stack', children: [{ part: 'stack', children: [parts[0]] }] })).toBe(true);
+    expect(ok({ part: 'stack', children: [{ part: 'stack', children: [{ part: 'stack', children: [] }] }] })).toBe(
+      false,
+    );
   });
   it('refuses unknown parts, states, poses and tones, also inside a stack', () => {
     for (const bad of [

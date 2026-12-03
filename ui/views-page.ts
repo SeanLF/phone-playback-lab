@@ -8,7 +8,7 @@ import { renderView } from './view-render.ts';
 type Pill = Extract<View, { part: 'pill' }>;
 type Pose = Extract<View, { part: 'mascot' }>['pose'];
 
-const screen = (state: Pill['state'], text: string, pose: Pose, line: View): View => ({
+const screen = (state: Pill['state'], text: string, pose: Pose, line: Extract<View, { part: 'text' }>): View => ({
   part: 'stack',
   children: [{ part: 'pill', state, text }, { part: 'mascot', pose, size: 'large' }, line],
 });
