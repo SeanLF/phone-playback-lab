@@ -111,7 +111,7 @@ function summaryTable(vs: VariantStanding[], names: ReadonlyMap<string, string>)
         v.runs,
         cell(v.firstPicture === null ? null : Math.round(v.firstPicture)),
         cell(v.typicalJump === null ? null : Math.round(v.typicalJump)),
-        cell(v.slowestJump),
+        cell(v.slowestJump === null ? null : Math.round(v.slowestJump)),
         v.measured ? v.failed : '–',
       ]),
     },

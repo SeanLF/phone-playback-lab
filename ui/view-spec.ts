@@ -81,7 +81,9 @@ export const catalog = defineCatalog(schema, {
         text: Text,
         href: z
           .string()
-          .regex(/^\/[^/\\]/)
+          // No whitespace or control character: browsers drop tabs and newlines, so "/\t/host" would become "//host".
+          // biome-ignore lint/suspicious/noControlCharactersInRegex: refusing control characters is the point
+          .regex(/^\/(?![/\\])[^\s\\\x00-\x1f]*$/)
           .max(300),
       }),
       description: 'A link to another page of the lab',

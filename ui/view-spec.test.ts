@@ -112,3 +112,34 @@ describe('parseSpec on element graphs', () => {
     expect(parseSpec(spec).ok).toBe(false);
   });
 });
+
+describe('Link', () => {
+  const link = (href: string) => one('Link', { text: 'x', href });
+
+  it('refuses another host, a scheme and a path the browser would read as another host', () => {
+    for (const href of [
+      '//evil.example',
+      '/\\evil.example',
+      'https://evil.example',
+      '/\t/evil.example',
+      '/\n/evil.example',
+    ])
+      expect(parseSpec(link(href)).ok, JSON.stringify(href)).toBe(false);
+  });
+
+  it('accepts only hrefs that stay on the lab', () => {
+    fc.assert(
+      fc.property(fc.string({ unit: 'binary' }), (href) => {
+        if (parseSpec(link(href)).ok) expect(new URL(href, 'http://lab.test').origin).toBe('http://lab.test');
+      }),
+      { numRuns: 2000 },
+    );
+    fc.assert(
+      fc.property(fc.constantFrom('/', '/\t', '/\n', '/\r', '/\\'), fc.string(), (start, rest) => {
+        const href = start + rest;
+        if (parseSpec(link(href)).ok) expect(new URL(href, 'http://lab.test').origin).toBe('http://lab.test');
+      }),
+      { numRuns: 2000 },
+    );
+  });
+});

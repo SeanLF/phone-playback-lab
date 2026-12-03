@@ -133,7 +133,7 @@ export function stops(t: TestState): Stop[] {
         to: null,
         ms: s.firstFrameMs,
         made: true,
-        failed: s.firstFrameMs === null,
+        failed: s.firstFrameMs === null || s.firstFrameMs < 0,
         at: s.at,
         why: null,
       }
@@ -147,7 +147,7 @@ export function stops(t: TestState): Stop[] {
     const j = t.jumps.find((x, i) => x.to === to && !seen.has(i));
     if (!j) return { kind: 'jump', to, ms: null, made: false, failed: over, why: over ? lost : null, at: null };
     seen.add(t.jumps.indexOf(j));
-    const why = j.stalled ? 'stalled after the jump' : j.ms === null ? 'no picture' : null;
+    const why = j.stalled ? 'stalled after the jump' : j.ms === null || j.ms < 0 ? 'no picture' : null;
     return { kind: 'jump', to, ms: j.ms, made: true, failed: why !== null, why, at: j.at };
   });
   return [first, ...jumps];
@@ -165,8 +165,9 @@ export function summary(t: TestState): TestSummary {
   const all = stops(t);
   const ok = all.flatMap((s) => (s.kind === 'jump' && !s.failed && s.ms !== null ? [s.ms] : []));
   const bad = all.filter((s) => s.failed);
+  const first = all[0];
   return {
-    firstPicture: t.startup?.firstFrameMs ?? null,
+    firstPicture: first && !first.failed ? first.ms : null,
     typicalJump: ok.length ? median(ok) : null,
     slowestJump: ok.length ? Math.max(...ok) : null,
     failed: bad.length,
