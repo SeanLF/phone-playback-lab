@@ -44,6 +44,18 @@ function playlist(q: URLSearchParams): string {
   return bw ? `${base}master.m3u8?bw=${bw}&${query}` : `${base}index.m3u8?${query}`;
 }
 
+// Registers the Service Worker and waits until it controls the page; false if the test was stopped meanwhile.
+async function workerControls(stopped: () => boolean): Promise<boolean> {
+  const reg = await navigator.serviceWorker.register('/sws/sw.js', { scope: '/sws/' });
+  await reg.update(); // pick up a rebuilt sw.js before measuring
+  if (stopped()) return false;
+  if (!navigator.serviceWorker.controller) {
+    await new Promise((r) => navigator.serviceWorker.addEventListener('controllerchange', r, { once: true }));
+    if (stopped()) return false;
+  }
+  return true;
+}
+
 // q: the test page's query. frameless: whether it runs in the remote's own document; its arm says so, so a
 // round keeps the two apart.
 export function run(main: HTMLElement, q: URLSearchParams, frameless = false): TestRun {
@@ -87,17 +99,11 @@ export function run(main: HTMLElement, q: URLSearchParams, frameless = false): T
 
   async function test(): Promise<void> {
     try {
-      const reg = await navigator.serviceWorker.register('/sws/sw.js', { scope: '/sws/' });
-      await reg.update(); // pick up a rebuilt sw.js before measuring
       // Unmounted while waiting: touch neither the video nor the clock, or the next test inherits a mark.
-      if (stopped) return;
-      if (!navigator.serviceWorker.controller) {
-        await new Promise((r) => navigator.serviceWorker.addEventListener('controllerchange', r, { once: true }));
-        if (stopped) return;
-      }
+      if (!off.has('sw') && !(await workerControls(() => stopped))) return;
       v.addEventListener('error', () => report.fail(`video ${v.error?.code} ${v.error?.message}`));
       const t0 = performance.now();
-      v.src = playlist(q);
+      v.src = off.has('sw') ? (q.get('hls') ?? '') : playlist(q); // ?off=sw&hls=URL: a static HLS, no worker
       v.play().catch((e: Error) => log(`play() ${e.name}`));
       await measure(v, {
         arm,

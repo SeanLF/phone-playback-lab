@@ -37,7 +37,8 @@ export const DEFAULT_JUMPS = jumpTargets(DEFAULT_SRC_SEC, null);
  * none by default; a name no part has does nothing. trace: the media-event log (ui/media-trace.ts). marks: the performance.mark calls
  * (ui/measure.ts) and the observer of them (ui/report.ts). report: the state line. controls: the video's native
  * controls. raf: the jump's animation-frame loop, polled by a 16 ms timer instead. after: the decoder-state
- * read after each jump (ui/measure.ts afterJump).
+ * read after each jump (ui/measure.ts afterJump). sw: no Service Worker; the video plays the static HLS
+ * playlist at ?hls=.
  */
 
 export function offParts(q: URLSearchParams): ReadonlySet<string> {
