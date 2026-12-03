@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { type AddressInfo, createServer } from 'node:net';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { type Browser, chromium, type Page, webkit } from 'playwright';
@@ -8,8 +9,29 @@ import { checkMascots } from './check-mascots.ts';
 import { checkRemoteHandoff } from './check-remote-handoff.ts';
 import { checkTestPage } from './check-test-page.ts';
 
-const port = Number(process.env['LAB_PORT'] || 47699);
-const ctlPort = Number(process.env['LAB_CTL_PORT'] || 47700);
+// Ask the OS for `count` free ports at once, so the ports handed out are all distinct. Parallel worktrees
+// running this check must not fight over one fixed port.
+async function freePorts(count: number): Promise<number[]> {
+  const probes = Array.from({ length: count }, () => createServer());
+  try {
+    await Promise.all(
+      probes.map(
+        (probe) =>
+          new Promise<void>((resolve, reject) => {
+            probe.once('error', reject);
+            probe.listen(0, '127.0.0.1', () => resolve());
+          }),
+      ),
+    );
+    return probes.map((probe) => (probe.address() as AddressInfo).port);
+  } finally {
+    await Promise.all(probes.map((probe) => new Promise<void>((resolve) => probe.close(() => resolve()))));
+  }
+}
+
+const [freePort, freeCtlPort] = await freePorts(2);
+const port = Number(process.env['LAB_PORT'] || freePort);
+const ctlPort = Number(process.env['LAB_CTL_PORT'] || freeCtlPort);
 if ([port, ctlPort].some((value) => value === 47099 || value === 47100)) {
   throw new Error('47099 and 47100 are the live lab: pick other ports.');
 }
