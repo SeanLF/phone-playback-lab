@@ -1,6 +1,6 @@
 // The remote's status pill (www/remote.html, ui/remote-markup.ts, ui/pill.ts) at a phone's width: its longest texts show whole.
 // A round of 12 tests of the longest page name, its last test on its last jump, and the round done with
-// every run failed (the app adds " · N failed").
+// every run failed (the pill's own text says "N failed").
 import { readFileSync } from 'node:fs';
 import type { Page } from 'playwright';
 import type { LabEvent, Stored } from '../ui/events.ts';
@@ -30,7 +30,7 @@ function texts(): string[] {
     const r = list.map((e): Stored => ({ ...e, at })).reduce(reduce, null);
     const p = r && pill(r, Date.now());
     if (p?.state === 'running') return p.text;
-    if (p?.state === 'done') return `${p.text} · ${p.failed} failed`;
+    if (p?.state === 'done') return p.text;
     throw new Error(`unexpected pill: ${JSON.stringify(p)}`);
   });
 }

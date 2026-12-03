@@ -21,7 +21,12 @@ export function pill(r: RoundState, now: number): Pill {
   if (p.ended) {
     const end = endedAt(r);
     if (end === null || now - end >= DONE_FOR_MS) return { state: 'ready' };
-    return { state: 'done', text: `Done · ${p.total} runs`, failed: p.failedRuns, until: end + DONE_FOR_MS };
+    return {
+      state: 'done',
+      text: p.failedRuns ? `Round done · ${p.failedRuns} failed` : `Round done · ${p.total} tests`,
+      failed: p.failedRuns,
+      until: end + DONE_FOR_MS,
+    };
   }
   if (p.test === 0) return { state: 'running', text: `${p.total} tests planned`, fraction: p.fraction };
   // With tests at once, the latest one's step would mislead: say how many run instead.

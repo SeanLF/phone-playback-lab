@@ -6,15 +6,15 @@ import { round, start, stopAll, until } from './lab-harness.ts';
 
 afterEach(stopAll);
 
-type Words = Extract<View, { part: 'pill' | 'text' }>;
-// A screen's pill text, panda pose and line.
+type Words = Extract<View, { part: 'pill' }>;
+// A screen's pill text and panda pose.
 const words = (json: string) => {
   const r = parseView(json);
   if (!r.ok || r.view.part !== 'stack') throw new Error(`not a screen: ${json}`);
   return r.view.children.map((c) => ('pose' in c ? c.pose : (c as Words).text));
 };
-const READY = ['Ready', 'idle', 'Ready'];
-const DONE = ['Done · 1 runs', 'cheer', 'Round done'];
+const READY = ['Ready', 'idle'];
+const DONE = ['Round done · 1 tests', 'cheer'];
 
 describe('the view event', () => {
   it('sends the Ready screen when a phone connects', async () => {
@@ -38,7 +38,7 @@ describe('the view event', () => {
     );
     const seen = f.views.map(words);
     expect(seen[0]).toEqual(READY);
-    expect(seen).toContainEqual(['1 tests planned', 'measuring', 'Testing']);
+    expect(seen).toContainEqual(['1 tests planned', 'measuring']);
     expect(seen.at(-1)).toEqual(DONE);
     // Each push is a change: no screen is sent twice in a row.
     for (const [i, s] of seen.entries()) if (i) expect(s).not.toEqual(seen[i - 1]);

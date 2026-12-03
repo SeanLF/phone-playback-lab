@@ -1,3 +1,4 @@
+import fc from 'fast-check';
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 import type { LabEvent, Stored } from '../ui/events.ts';
@@ -46,12 +47,12 @@ const jump = (test: string): LabEvent => ({
 const ok = (test: string): LabEvent => ({ type: 'test-done', test });
 const bad = (test: string): LabEvent => ({ type: 'test-failed', test, reason: 'x' });
 
-const screen = (pill: [string, string], pose: string, line: string, tone?: 'bad') => ({
+// The pill and the panda, and nothing else.
+const screen = (pill: [string, string], pose: string) => ({
   part: 'stack',
   children: [
     { part: 'pill', state: pill[0], text: pill[1] },
     { part: 'mascot', pose, size: 'large' },
-    { part: 'text', text: line, ...(tone && { tone }) },
   ],
 });
 
@@ -68,15 +69,71 @@ const finished = (fail: boolean) =>
 // The last test ended at second 24.
 const END = 24;
 
+// Arbitrary round states, built from the events a round really gets: a plan, then each test starts and
+// ends done, failed, or not at all yet. A done test reports its startup with no jumps, so it measures
+// clean; a failed test never reports a startup, which the pill counts as a failed measurement.
+type Fate = 'waiting' | 'running' | 'done' | 'failed';
+const cleanStartup = (test: string): LabEvent => ({
+  type: 'startup',
+  test,
+  arm: 'sws',
+  firstFrameMs: 900,
+  clock: 'presented',
+  duration: 9,
+  jumps: [],
+});
+const testEvents = (test: string, fate: Fate, reported: boolean): LabEvent[] => {
+  if (fate === 'waiting') return [];
+  if (fate === 'running') return [start(test), ...(reported ? [cleanStartup(test)] : [])];
+  return fate === 'done' ? [start(test), cleanStartup(test), ok(test)] : [start(test), bad(test)];
+};
+// The round's events in order, with whether every test has finished and how many failed (the pill's count).
+const roundArb = fc
+  .array(
+    fc.record({
+      fate: fc.constantFrom<Fate>('waiting', 'running', 'done', 'failed'),
+      reported: fc.boolean(),
+    }),
+    { minLength: 1, maxLength: 3 },
+  )
+  .map((tests) => {
+    const names = tests.map((_, i) => `t${i}`);
+    const events: LabEvent[] = [
+      {
+        type: 'plan',
+        round: 'r',
+        label: 'R',
+        tests: names.map((test) => ({ test, page: 'sws/index.html', label: '' })),
+      },
+      ...tests.flatMap((t, i) => testEvents(names[i] ?? '', t.fate, t.reported)),
+    ];
+    const ended = tests.every((t) => t.fate === 'done' || t.fate === 'failed');
+    const failed = tests.filter((t) => t.fate === 'failed').length;
+    return { events, ended, failed };
+  });
+
+const stateArb = fc.record({
+  round: fc.option(roundArb, { nil: null }),
+  // Seconds after T0, and how long before T0 the Mac started listening.
+  now: fc.integer({ min: 0, max: 60 * 60 }),
+  sinceAgo: fc.integer({ min: 0, max: 60 * 60 }),
+});
+
+const foldAll = (events: LabEvent[]) => fold(events.map((e, i): [number, LabEvent] => [i, e]));
+
+// The pill part of a screen, read as a plain object so the tests can look at its fields.
+const pillOf = (view: ReturnType<typeof screenFor>) => {
+  if (view.part !== 'stack') throw new Error('not a stack');
+  return view.children[0];
+};
+
 describe('screenFor', () => {
   it('is Ready with the idle panda before any round', () => {
-    expect(screenFor(null, T0, SINCE)).toEqual(screen(['ready', 'Ready'], 'idle', 'Ready'));
+    expect(screenFor(null, T0, SINCE)).toEqual(screen(['ready', 'Ready'], 'idle'));
   });
 
   it('says how many tests are planned before the first starts', () => {
-    expect(screenFor(fold([[0, plan]]), at0(1), SINCE)).toEqual(
-      screen(['testing', '3 tests planned'], 'measuring', 'Testing'),
-    );
+    expect(screenFor(fold([[0, plan]]), at0(1), SINCE)).toEqual(screen(['testing', '3 tests planned'], 'measuring'));
   });
 
   it('names the test and its jump while measuring', () => {
@@ -87,9 +144,7 @@ describe('screenFor', () => {
       [3, start('b')],
       [4, startup('b')],
     ]);
-    expect(screenFor(r, at0(5), SINCE)).toEqual(
-      screen(['testing', 'Test 2 of 3 · Jump 1 of 1'], 'measuring', 'Testing'),
-    );
+    expect(screenFor(r, at0(5), SINCE)).toEqual(screen(['testing', 'Test 2 of 3 · Jump 1 of 1'], 'measuring'));
   });
 
   it('counts the tests running when several run at once', () => {
@@ -98,30 +153,28 @@ describe('screenFor', () => {
       [1, start('a')],
       [2, start('b')],
     ]);
-    expect(screenFor(r, at0(3), SINCE)).toEqual(screen(['testing', 'Test 2 of 3 · 2 running'], 'measuring', 'Testing'));
+    expect(screenFor(r, at0(3), SINCE)).toEqual(screen(['testing', 'Test 2 of 3 · 2 running'], 'measuring'));
   });
 
   it('cheers when a round is done', () => {
-    expect(screenFor(finished(false), at0(END + 1), SINCE)).toEqual(
-      screen(['done', 'Done · 3 runs'], 'cheer', 'Round done'),
-    );
+    expect(screenFor(finished(false), at0(END + 1), SINCE)).toEqual(screen(['done', 'Round done · 3 tests'], 'cheer'));
   });
 
   it('worries when a round is done with a failure, and says how many', () => {
     expect(screenFor(finished(true), at0(END + 1), SINCE)).toEqual(
-      screen(['failed', 'Done · 3 runs'], 'worried', 'Round done · 1 failed', 'bad'),
+      screen(['failed', 'Round done · 1 failed'], 'worried'),
     );
   });
 
   it('turns the pill Ready after a minute, the panda idle after ten, asleep after thirty', () => {
     const r = finished(false);
-    expect(screenFor(r, at0(END) + DONE_FOR_MS + 1, SINCE)).toEqual(screen(['ready', 'Ready'], 'cheer', 'Round done'));
-    expect(screenFor(r, at0(END) + RESULT_FOR_MS + 1, SINCE)).toEqual(screen(['ready', 'Ready'], 'idle', 'Ready'));
-    expect(screenFor(r, at0(END) + SLEEP_AFTER_MS + 1, SINCE)).toEqual(screen(['ready', 'Ready'], 'sleep', 'Ready'));
+    expect(screenFor(r, at0(END) + DONE_FOR_MS + 1, SINCE)).toEqual(screen(['ready', 'Ready'], 'cheer'));
+    expect(screenFor(r, at0(END) + RESULT_FOR_MS + 1, SINCE)).toEqual(screen(['ready', 'Ready'], 'idle'));
+    expect(screenFor(r, at0(END) + SLEEP_AFTER_MS + 1, SINCE)).toEqual(screen(['ready', 'Ready'], 'sleep'));
   });
 
   it('puts the panda to sleep when no round is known for thirty minutes', () => {
-    expect(screenFor(null, SINCE + SLEEP_AFTER_MS + 1, SINCE)).toEqual(screen(['ready', 'Ready'], 'sleep', 'Ready'));
+    expect(screenFor(null, SINCE + SLEEP_AFTER_MS + 1, SINCE)).toEqual(screen(['ready', 'Ready'], 'sleep'));
   });
 
   it('always makes a valid view, far under the cap', () => {
@@ -130,6 +183,30 @@ describe('screenFor', () => {
       expect(v.safeParse(View, view).success).toBe(true);
       expect(JSON.stringify(view).length).toBeLessThan(MAX_VIEW_BYTES / 100);
     }
+  });
+
+  it('is always a pill then a mascot, with no text line, whatever the round', () => {
+    fc.assert(
+      fc.property(stateArb, ({ round, now, sinceAgo }) => {
+        const view = screenFor(round && foldAll(round.events), T0 + now * 1000, T0 - sinceAgo * 1000);
+        expect(view.part).toBe('stack');
+        if (view.part !== 'stack') return;
+        expect(view.children.map((c) => c.part)).toEqual(['pill', 'mascot']);
+      }),
+    );
+  });
+
+  it('says how many tests failed, in a failed pill, while the round is done', () => {
+    // A round that has ended with at least one failure, read within the minute its result stays on the pill.
+    const failedRound = roundArb.filter((r) => r.ended && r.failed > 0);
+    fc.assert(
+      fc.property(failedRound, fc.integer({ min: 0, max: DONE_FOR_MS - 1 }), ({ events, failed }, offset) => {
+        const last = events.length - 1;
+        const view = screenFor(foldAll(events), at0(last) + offset, SINCE);
+        expect(pillOf(view)).toMatchObject({ state: 'failed' });
+        expect((pillOf(view) as { text: string }).text).toContain(`${failed} failed`);
+      }),
+    );
   });
 });
 

@@ -63,8 +63,7 @@ const jump = (test: string): LabEvent => ({
 const fold = (events: LabEvent[]) =>
   events.map((e, i): Stored => ({ ...e, at: new Date(T0 + i * 1000).toISOString() })).reduce(reduce, null);
 
-// Rounds as they are at each stage, with what the phone showed for them before views: the pill's words
-// (ui/pill.ts), the panda (ui/mood.ts) and its line (ui/idle.ts said it, poseLine).
+// Rounds as they are at each stage: the pill's words (ui/pill.ts) and the panda (ui/mood.ts). No line under the panda.
 const whole = (fail: boolean): LabEvent[] => [
   plan,
   ...['a', 'b', 'c'].flatMap((t): LabEvent[] => [
@@ -75,8 +74,8 @@ const whole = (fail: boolean): LabEvent[] => [
       : [jump(t), { type: 'test-done', test: t } as const]),
   ]),
 ];
-const STAGES: { name: string; round: LabEvent[] | null; pill: string; pose: string; line: string }[] = [
-  { name: 'ready', round: null, pill: 'Ready', pose: 'idle', line: 'Ready' },
+const STAGES: { name: string; round: LabEvent[] | null; state: string; pill: string; pose: string }[] = [
+  { name: 'ready', round: null, state: 'ready', pill: 'Ready', pose: 'idle' },
   {
     name: 'testing',
     round: [
@@ -86,21 +85,21 @@ const STAGES: { name: string; round: LabEvent[] | null; pill: string; pose: stri
       { type: 'test-start', test: 'b' },
       startup('b'),
     ],
+    state: 'testing',
     pill: 'Test 2 of 3 · Jump 1 of 1',
     pose: 'measuring',
-    line: 'Testing',
   },
-  { name: 'done', round: whole(false), pill: 'Done · 3 runs', pose: 'cheer', line: 'Round done' },
-  { name: 'failed', round: whole(true), pill: 'Done · 3 runs', pose: 'worried', line: 'Round done · 1 failed' },
+  { name: 'done', round: whole(false), state: 'done', pill: 'Round done · 3 tests', pose: 'cheer' },
+  { name: 'failed', round: whole(true), state: 'failed', pill: 'Round done · 1 failed', pose: 'worried' },
 ];
 
-async function shows(page: Page): Promise<{ pill: string; pose: string; line: string }> {
+async function shows(page: Page): Promise<{ state: string; pill: string; pose: string }> {
   return page.evaluate(`(() => {
     const view = document.querySelector('#view');
     return {
+      state: view.querySelector('.v-pill')?.dataset.state,
       pill: view.querySelector('.v-pill')?.textContent.trim(),
       pose: /redpanda\\/(\\w+)-/.exec(view.querySelector('img.mascot')?.getAttribute('src') ?? '')?.[1],
-      line: view.querySelector('.v-text')?.textContent.trim(),
     };
   })()`);
 }
@@ -129,10 +128,10 @@ export async function checkRemoteViews(browser: Browser): Promise<void> {
 
     for (const s of STAGES) {
       await view(page, JSON.stringify(screenFor(s.round && fold(s.round), T0 + 60_000, T0)));
-      assert.deepEqual(await shows(page), { pill: s.pill, pose: s.pose, line: s.line }, `${s.name}: the screen`);
+      assert.deepEqual(await shows(page), { state: s.state, pill: s.pill, pose: s.pose }, `${s.name}: the screen`);
     }
-    // The last stage is "failed": its line is in the bad tone.
-    assert.equal(await page.locator('#view .v-text[data-tone="bad"]').count(), 1, 'the failure line is marked');
+    // No text line under the panda on any stage.
+    assert.equal(await page.locator('#view .v-text').count(), 0, 'no line under the panda');
 
     const last = await shows(page);
     const huge = JSON.stringify({ part: 'text', text: 'x'.repeat(MAX_VIEW_BYTES) });

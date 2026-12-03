@@ -72,17 +72,17 @@ describe('pill', () => {
     expect(pill(r, T0)).toMatchObject({ text: 'Test 2 of 2 · 2 running' });
   });
 
-  it('says Done with the run count, and failures only when there are some', () => {
+  it('says Round done with the test count, and the failures instead when there are some', () => {
     const ok = fold(ended({ type: 'test-done', test: 'b1' }));
     expect(pill(ok, T0 + 11_000)).toEqual({
       state: 'done',
-      text: 'Done · 2 runs',
+      text: 'Round done · 2 tests',
       failed: 0,
       until: T0 + 10_000 + DONE_FOR_MS,
     });
     // b1 fails before its first picture.
     const bad = fold(ended({ type: 'test-failed', test: 'b1', reason: 'no picture' }).filter(([s]) => s !== 5));
-    expect(pill(bad, T0 + 11_000)).toMatchObject({ state: 'done', text: 'Done · 2 runs', failed: 1 });
+    expect(pill(bad, T0 + 11_000)).toMatchObject({ state: 'done', text: 'Round done · 1 failed', failed: 1 });
   });
 
   it('goes back to Ready a minute after the round ended, also when replayed later', () => {

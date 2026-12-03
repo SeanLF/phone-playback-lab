@@ -92,7 +92,7 @@ async function fresh(page: Page, path: string, scheme: Scheme, name: string): Pr
   }
   if (path === '/views/') await page.locator('.v-table').waitFor();
   if (path === '/remote.html') {
-    await page.locator('#view .v-text').waitFor();
+    await page.locator('#view .v-pill').waitFor();
     await page.locator('#f').waitFor();
   }
   return background(await capture(page, `${name}-fresh-${scheme}`));
@@ -218,7 +218,7 @@ async function checkReload(browser: Browser, viewport: (typeof viewports)[number
     await page.locator('html[data-check-wake-pending]').waitFor({ state: 'attached' });
     const releaseWake = () => page.evaluate("document.dispatchEvent(new Event('appearance:release-wake'))");
     // The Mac's first view arrives on the stream while the wake lock is still pending: the skeleton stays.
-    await page.locator('#view .v-text').waitFor({ state: 'attached' });
+    await page.locator('#view .v-pill').waitFor({ state: 'attached' });
     await sample('03-view-loaded', true);
     await releaseWake();
     await start.waitFor();

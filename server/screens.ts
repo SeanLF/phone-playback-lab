@@ -4,7 +4,7 @@
 // round is known (ui/mood.ts). The pill and the panda keep their own clocks: a finished round's result
 // stays on the pill for a minute (ui/pill.ts) and the panda cheers or worries for ten (ui/mood.ts).
 import type { Stored } from '../ui/events.ts';
-import { mood, poseLine } from '../ui/mood.ts';
+import { mood } from '../ui/mood.ts';
 import { pill } from '../ui/pill.ts';
 import { type RoundState, reduce } from '../ui/round.ts';
 import type { View } from '../ui/view.ts';
@@ -28,13 +28,12 @@ interface Screen {
 function screen(round: RoundState | null, now: number, since: number): Screen {
   const p = pillPart(round, now);
   const m = mood(round, now, since);
-  const line = poseLine[m.pose];
   const view: View = {
     part: 'stack',
     children: [
       p.part,
+      // No line under the panda: it could only repeat the pill, which already says the state and any failures.
       { part: 'mascot', pose: m.pose, size: 'large' },
-      m.failed ? { part: 'text', text: `${line} · ${m.failed} failed`, tone: 'bad' } : { part: 'text', text: line },
     ],
   };
   const times = [p.until, m.until].filter((t) => t !== null);
