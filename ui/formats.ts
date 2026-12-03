@@ -141,13 +141,109 @@ export function rows(tests: TestState[]): Row[] {
 
 const cell = (n: number | null) => (n === null ? '?' : n.toLocaleString('en-US'));
 
-/** The rows as a Markdown table for docs/formats.md. */
-export function markdownRows(rs: Row[]): string {
-  const head =
-    '| File | Verdict | First picture (ms) | Audio bytes | Video bytes | Audio tracks | Muted |\n|---|---|---|---|---|---|---|';
-  const body = rs.map(
-    (r) =>
-      `| ${r.file} | ${r.verdict}${r.why ? ` (${r.why})` : ''} | ${cell(r.firstPictureMs)} | ${cell(r.audioBytes)} | ${cell(r.videoBytes)} | ${cell(r.audioTracks)} | ${r.muted === null ? '?' : r.muted ? 'yes' : 'no'} |`,
-  );
-  return [head, ...body].join('\n');
+/** The rows as a Markdown table for docs/formats.md; `sounds`, one per row, adds Safari's sound column. */
+export function markdownRows(rs: Row[], sounds?: (SoundVerdict | null)[]): string {
+  const head = ['File', 'Verdict', 'First picture (ms)', 'Audio bytes', 'Video bytes', 'Audio tracks', 'Muted'];
+  if (sounds) head.push("Sound (Safari's player)");
+  const lines = [`| ${head.join(' | ')} |`, `|${head.map(() => '---').join('|')}|`];
+  rs.forEach((r, i) => {
+    const cells = [
+      r.file,
+      `${r.verdict}${r.why ? ` (${r.why})` : ''}`,
+      cell(r.firstPictureMs),
+      cell(r.audioBytes),
+      cell(r.videoBytes),
+      cell(r.audioTracks),
+      r.muted === null ? '?' : r.muted ? 'yes' : 'no',
+    ];
+    if (sounds) cells.push(sounds[i] ?? '?');
+    lines.push(`| ${cells.join(' | ')} |`);
+  });
+  return lines.join('\n');
+}
+
+// Safari's own media log (tools/media-log.ts): the evidence of sound on the iPhone, where no decoded-byte counter
+// exists. WebKit prints one console line per event; an element's lines name it by its id in parentheses.
+export interface LogEntry {
+  text: string;
+}
+
+export interface Player {
+  // The element's id as WebKit prints it (e.g. 2F2049FC0D7EC548).
+  element: string;
+  // Every line that names the element, in log order.
+  lines: string[];
+  // The codec of each audio track the element added, in order. A track with no codec is not counted.
+  audioCodecs: string[];
+  // The decode or format errors the element logged (DecodeError, FormatError, not supported), each once.
+  errors: string[];
+}
+
+// 'sound': an audio track with a codec. 'no sound track': none, and the picture played. 'fails': decode or format
+// error, or a failed test with no audio track (no picture to say it played).
+export type SoundVerdict = 'sound' | 'no sound track' | 'fails';
+
+// The element id is the first parenthesised hex id of 8 or more digits: (0) and (DOM) name the session manager and
+// the play call, not an element.
+const ELEMENT = /\(([0-9A-F]{8,})\)/;
+const AUDIO_TRACK = /addAudioTrack\([0-9A-F]+\) id: \d+, ?(.*)$/;
+const ERROR = /DecodeError|FormatError|not supported/g;
+
+/** The console entries of a media log file (tools/media-log.ts writes one Chrome-protocol message per line). */
+export function readMediaLog(jsonl: string): LogEntry[] {
+  return jsonl
+    .split('\n')
+    .filter((line) => line.trim() !== '')
+    .flatMap((line) => {
+      const m = JSON.parse(line) as { method?: string; params?: { entry?: { text?: unknown } } };
+      const text = m.params?.entry?.text;
+      return m.method === 'Log.entryAdded' && typeof text === 'string' ? [{ text }] : [];
+    });
+}
+
+/**
+ * The players in a log: each element that called createMediaPlayer, in order of its first line. Every line with an
+ * element id lands in exactly one player, in log order; lines without one are in none.
+ */
+export function playersFromLog(entries: LogEntry[]): Player[] {
+  const lines = new Map<string, string[]>();
+  for (const { text } of entries) {
+    const element = ELEMENT.exec(text)?.[1];
+    if (element === undefined) continue;
+    const mine = lines.get(element);
+    if (mine) mine.push(text);
+    else lines.set(element, [text]);
+  }
+  return [...lines]
+    .filter(([, ls]) => ls.some((t) => t.includes('createMediaPlayer(')))
+    .map(([element, ls]) => ({
+      element,
+      lines: ls,
+      audioCodecs: ls.flatMap((t) => AUDIO_TRACK.exec(t)?.[1]?.trim() || []),
+      errors: [...new Set(ls.flatMap((t) => t.match(ERROR) ?? []))],
+    }));
+}
+
+/** One test's sound, from its player's log and whether the test failed. */
+export function soundVerdict(p: Player, testFailed: boolean): SoundVerdict {
+  if (p.errors.length > 0) return 'fails';
+  if (p.audioCodecs.length > 0) return 'sound';
+  return testFailed ? 'fails' : 'no sound track';
+}
+
+/**
+ * One verdict per test, players matched to tests by order (one player per test). If the counts differ, nothing is
+ * matched: every verdict is null and the note says why.
+ */
+export function soundByTest(
+  players: Player[],
+  failed: boolean[],
+): { sounds: (SoundVerdict | null)[]; note: string | null } {
+  if (players.length !== failed.length) {
+    return {
+      sounds: failed.map(() => null),
+      note: `The media log has ${players.length} players and the round has ${failed.length} tests, so no sound column.`,
+    };
+  }
+  return { sounds: players.map((p, i) => soundVerdict(p, failed[i] === true)), note: null };
 }

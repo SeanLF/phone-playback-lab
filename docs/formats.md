@@ -1,8 +1,8 @@
 # Which formats the iPhone plays, and how (#15)
 
 The question per format: does repackaging alone play it? The worker remuxes every codec into fMP4 HLS and never
-transcodes; it assumes AC-3, E-AC-3, Opus and FLAC play natively, untested. This page is where the phone's answer
-goes. Nothing in the tables below is measured yet: each row names its run when the phone round has been made.
+transcodes; it assumes AC-3, E-AC-3, Opus and FLAC play natively, untested. The results below are from round
+formats2; the picture and sound columns come from that round's events and Safari's media log.
 
 ## The media
 
@@ -16,36 +16,23 @@ is the same file on both axes). Matroska has every pair and goes through the Ser
 ## The round
 
 ```
-node tools/formats-round.ts --name formats1 --link wifi
-node tools/formats-report.ts runs/formats1.jsonl      # the rows below, as Markdown
+node tools/formats-round.ts --name NAME --link wifi
+uvx --from pymobiledevice3 pymobiledevice3 webinspector cdp --port 9333    # the USB bridge, started once
+node tools/media-log.ts runs/NAME.media.jsonl                              # during the round; Ctrl-C after
+node tools/formats-report.ts runs/NAME.jsonl --media-log runs/NAME.media.jsonl
 ```
 
 `tools/formats-round.ts` prints the `tools/run.ts` command it runs (all 21 pages, one at a time on the phone).
 
 ## Telling sound from silence
 
-Each matrix page's arm id names its file (`sws2xte-chain-src.fmt-hevc-aac.mkv`, `direct-chain-src.fmt-hevc-aac.mp4`), so /compare/ and the results keep the files apart.
+The iPhone's Safari exposes no decoded-audio counters: in rounds formats1 and formats2 every row's audio bytes are
+`?`. The evidence is Safari's own media log, which `tools/media-log.ts` captures over USB. Each `<video>` element's
+lines carry its id; `soundVerdict` (`ui/formats.ts`) reads two kinds of them. An audio track created with its codec
+named (`addAudioTrack(…) id: 16, mp4a.40.2`) is sound. A `DecodeError`, a `FormatError` or "not supported" is a failure.
 
-A first picture does not say the audio decoded. Each test page reads Safari's `webkitAudioDecodedByteCount`,
-`webkitVideoDecodedByteCount` and `audioTracks.length` once, after the first 2.5 s of play, and sends them as a `decode`
-event (`ui/decode-sample.ts`). `classify` (`ui/formats.ts`) turns a test into one word:
-
-| Word | When |
-|---|---|
-| fails | the test failed with the video's own error (reason starts `video `) |
-| hangs | the runner's timeout (`No result within`), or nothing decoded and no failure (no first picture within 45 s), or both decoded but a jump never showed a picture or never resumed |
-| not run | the runner never started it (`Not run:`), or the test said nothing |
-| picture only | a first picture (or video bytes) and no decoded audio bytes |
-| sound only | decoded audio bytes and no picture and no decoded video bytes |
-| plays | picture and decoded audio bytes, and every jump resumed |
-| (any other failure reason) | the page threw: says nothing about the file, so the evidence decides as for a test that did not fail |
-| unmeasured | a picture, and the browser has no audio counter, so nothing says whether the sound decoded |
-
-Desktop WebKit under Playwright has neither counter (`formats-desk1`), so its rows read `unmeasured`: the harness
-works there, the sound question can only be answered where the counters exist (the iPhone: unconfirmed until its round).
-If they are absent on the phone too, the rule needs another source of audio evidence before the round means anything.
-The test pages play muted (autoplay needs it); whether Safari decodes audio for a muted element is open: the `decode` event
-records `muted`, and `?muted=0` on either page turns the sound on, to compare, if every row reads `picture only`.
+Safari drops audio it cannot decode: DTS and TrueHD in MP4 create no audio track, and the picture plays silently.
+Players map to the round's tests by order, one player per test; if the counts differ, the report maps nothing and says so.
 
 ## What the words mean for a format
 
@@ -54,45 +41,42 @@ records `muted`, and `?muted=0` on either page turns the sound on, to compare, i
 - Needs decode, or unsupported: the row is anything else in both containers. Which of the two takes a decoder
   that exists for the browser, which this round does not test.
 
-## Desktop screening (harness only)
-
-Run `formats-desk1` (`results/2026-12-03-formats-desk1`; Playwright WebKit 27.2, simulated bad link, 4 remotes, 126 s) took
-all 21 pages end to end: events, jumps, decode events and the report all arrived. It is not the iPhone: desktop WebKit's
-codecs differ, and it has no decoded-byte counters, so every row it shows a picture for reads `unmeasured`. Its picture
-and failure column, for orientation only: a picture for 18 of 21 files; `fmt-h264-vorbis.mkv` failed with "Media failed to
-decode" (video error 3); `fmt-h264-dts.mkv` and `fmt-h264-truehd.mkv` hung with no picture. Nothing from it goes in the tables below.
-
 ## Results
 
-Rows are empty until the phone round. Run: the round's name (`runs/<name>.jsonl`, `/compare/?data=<name>`).
+Round formats2 (`runs/formats2.jsonl`; media log `tools/fixtures/formats2-media-log.jsonl.gz`, captured from the phone
+and stripped of its host name). The table is `tools/formats-report.ts`'s output.
 
-### Matroska, through the Service Worker
+Through the worker (Matroska):
 
-| File | Video | Audio | Page | Verdict | Run |
-|---|---|---|---|---|---|
-| `fmt-h264-aac.mkv` | H.264 | AAC | sws |  |  |
-| `fmt-hevc-aac.mkv` | HEVC | AAC | sws |  |  |
-| `fmt-av1-aac.mkv` | AV1 | AAC | sws |  |  |
-| `fmt-vp9-aac.mkv` | VP9 | AAC | sws |  |  |
-| `fmt-h264-ac3.mkv` | H.264 | AC-3 | sws |  |  |
-| `fmt-h264-eac3.mkv` | H.264 | E-AC-3 | sws |  |  |
-| `fmt-h264-opus.mkv` | H.264 | Opus | sws |  |  |
-| `fmt-h264-vorbis.mkv` | H.264 | Vorbis | sws |  |  |
-| `fmt-h264-flac.mkv` | H.264 | FLAC | sws |  |  |
-| `fmt-h264-dts.mkv` | H.264 | DTS | sws |  |  |
-| `fmt-h264-truehd.mkv` | H.264 | TrueHD | sws |  |  |
+- H.264, HEVC, AV1 and VP9 video play; AAC, AC-3, E-AC-3, Opus and FLAC sound tracks are created.
+- Vorbis, DTS and TrueHD: decode error, and the whole file fails (no picture either).
 
-### MP4, as it is
+Direct (MP4):
 
-| File | Video | Audio | Page | Verdict | Run |
-|---|---|---|---|---|---|
-| `fmt-h264-aac.mp4` | H.264 | AAC | direct |  |  |
-| `fmt-hevc-aac.mp4` | HEVC | AAC | direct |  |  |
-| `fmt-av1-aac.mp4` | AV1 | AAC | direct |  |  |
-| `fmt-vp9-aac.mp4` | VP9 | AAC | direct |  |  |
-| `fmt-h264-ac3.mp4` | H.264 | AC-3 | direct |  |  |
-| `fmt-h264-eac3.mp4` | H.264 | E-AC-3 | direct |  |  |
-| `fmt-h264-opus.mp4` | H.264 | Opus | direct |  |  |
-| `fmt-h264-flac.mp4` | H.264 | FLAC | direct |  |  |
-| `fmt-h264-dts.mp4` | H.264 | DTS | direct |  |  |
-| `fmt-h264-truehd.mp4` | H.264 | TrueHD | direct |  |  |
+- H.264, HEVC and AV1 play; VP9 is not supported.
+- AAC, AC-3, E-AC-3, Opus and FLAC sound tracks are created.
+- DTS and TrueHD: no audio track, and the picture plays silently.
+
+| File | Verdict | First picture (ms) | Audio bytes | Video bytes | Audio tracks | Muted | Sound (Safari's player) |
+|---|---|---|---|---|---|---|---|
+| fmt-h264-aac.mkv | unmeasured | 204 | ? | ? | 1 | yes | sound |
+| fmt-hevc-aac.mkv | unmeasured | 198 | ? | ? | 1 | yes | sound |
+| fmt-av1-aac.mkv | unmeasured | 214 | ? | ? | 1 | yes | sound |
+| fmt-vp9-aac.mkv | unmeasured | 210 | ? | ? | 1 | yes | sound |
+| fmt-h264-ac3.mkv | unmeasured | 219 | ? | ? | 1 | yes | sound |
+| fmt-h264-eac3.mkv | unmeasured | 207 | ? | ? | 1 | yes | sound |
+| fmt-h264-opus.mkv | unmeasured | 206 | ? | ? | 1 | yes | sound |
+| fmt-h264-vorbis.mkv | fails (video 3 Media failed to decode) | ? | ? | ? | ? | ? | fails |
+| fmt-h264-flac.mkv | unmeasured | 245 | ? | ? | 1 | yes | sound |
+| fmt-h264-dts.mkv | fails (video 3 Media failed to decode) | ? | ? | ? | ? | ? | fails |
+| fmt-h264-truehd.mkv | fails (video 3 Media failed to decode) | ? | ? | ? | ? | ? | fails |
+| fmt-h264-aac.mp4 | unmeasured | 180 | ? | ? | 1 | yes | sound |
+| fmt-hevc-aac.mp4 | unmeasured | 170 | ? | ? | 1 | yes | sound |
+| fmt-av1-aac.mp4 | unmeasured | 176 | ? | ? | 1 | yes | sound |
+| fmt-vp9-aac.mp4 | fails (video 4 ) | ? | ? | ? | ? | ? | fails |
+| fmt-h264-ac3.mp4 | unmeasured | 171 | ? | ? | 1 | yes | sound |
+| fmt-h264-eac3.mp4 | unmeasured | 166 | ? | ? | 1 | yes | sound |
+| fmt-h264-opus.mp4 | unmeasured | 159 | ? | ? | 1 | yes | sound |
+| fmt-h264-flac.mp4 | unmeasured | 164 | ? | ? | 1 | yes | sound |
+| fmt-h264-dts.mp4 | unmeasured | 155 | ? | ? | 0 | yes | no sound track |
+| fmt-h264-truehd.mp4 | unmeasured | 184 | ? | ? | 0 | yes | no sound track |

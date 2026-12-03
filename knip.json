@@ -4,7 +4,7 @@
     "ui/{direct,sws,sws-page,psvm,remote-loader,remote-app,swhold,compare,run,results,stats-demo,views-page}.ts",
     "spikes/*/sw.ts",
     "serve.ts",
-    "tools/{formats-report,formats-round,run,ctl,check-frameless,rvfc-repro,mascot-webp,fake-remote,media,bad-link-fixture,plan-graph,results-import}.ts"
+    "tools/{formats-report,formats-round,media-log,run,ctl,check-frameless,rvfc-repro,mascot-webp,fake-remote,media,bad-link-fixture,plan-graph,results-import}.ts"
   ],
   "project": ["ui/**/*.ts", "ui/**/*.tsx", "server/**/*.ts", "spikes/**/*.ts", "tools/**/*.ts", "*.ts"],
   "ignoreBinaries": ["mise", "tailscale", "sips", "cwebp", "ffmpeg", "ffprobe", "safaridriver"],
