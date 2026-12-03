@@ -35,6 +35,10 @@ const KNOWN: Record<string, RegExp> = { 'exact=1': /audio frames missing/ };
 const knownFor = (q: string) => Object.entries(KNOWN).find(([k]) => q.split('&').includes(k))?.[1];
 
 const variants = (await variantQueries()).filter(Boolean);
+// The current best on the phone, and options that only change when bytes are fetched (#10): with them it must
+// serve the very same bytes.
+const BEST = 'exact=1&tail=exact';
+const TIMING_ONLY = ['index=early', 'pre0=1', 'index=early&pre0=1'];
 
 let dir = '';
 beforeAll(async () => {
@@ -66,6 +70,20 @@ describe.each(files)('%s', (_, make) => {
       const diff = firstDifference(want, segmentsOf(got));
       if (known) expect(diff, 'a known difference is gone: remove it from KNOWN').toMatch(known);
       else expect(diff).toBeNull();
+    },
+    LONG,
+  );
+
+  it.each(TIMING_ONLY)(
+    '%s on the current best serves its playlist and segments byte for byte',
+    async (q) => {
+      const best = await play(file, SEG_SEC, BEST);
+      const got = await play(file, SEG_SEC, `${BEST}&${q}`);
+      expect(got.playlist).toBe(best.playlist);
+      expect(initDifference(best.init, got.init)).toBeNull();
+      expect(got.segments.length).toBe(best.segments.length);
+      const differs = got.segments.findIndex((b, i) => !Buffer.from(b).equals(best.segments[i] as Uint8Array));
+      expect(differs, 'the first segment whose bytes differ').toBe(-1);
     },
     LONG,
   );
@@ -121,6 +139,6 @@ describe('variants', () => {
       'tail=exact&x=y',
       'exact=1&tail=exact&x=y',
     ]);
-    expect(variants).toEqual(expect.arrayContaining(['exact=1', 'tail=exact', 'stream=1']));
+    expect(variants).toEqual(expect.arrayContaining(['exact=1', 'tail=exact', 'stream=1', 'index=early', 'pre0=1']));
   });
 });

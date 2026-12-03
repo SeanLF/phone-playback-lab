@@ -6,8 +6,10 @@
 // <segSec> is the target segment length, so variants can be compared side by side.
 // Query on the playlist URL, per session: ?ahead=N build N segments ahead; ?exact=1 fetch and read only the clusters a
 // segment lives in (collect.ts); ?stream=1 answer segments with a streamed body, one fragment per keyframe (build.ts);
-// ?tail=exact a read near the file's end (the index) fetches from the missing byte on, not the last 4 MiB; ?r=<test>
-// rides on the session's byte-range requests, so the Mac's request log (server/files.ts) can tell tests apart.
+// ?tail=exact a read near the file's end (the index) fetches from the missing byte on, not the last 4 MiB;
+// ?index=early fetch the file's last bytes (the index) alongside the header; ?pre0=1 fetch the bytes after the
+// header (segment 0's) as soon as it has arrived (early.ts); ?r=<test> rides on the session's byte-range requests,
+// so the Mac's request log (server/files.ts) can tell tests apart.
 // Every byte-range request to the Mac is logged (tap.ts) with the segment it was for.
 
 import type { ClusterIndex } from '@psv/pipeline/cluster-index.js';
@@ -20,6 +22,7 @@ import { MAX_AUDIO_PREROLL_SEC, MAX_SEGMENT_KEYFRAME_REWIND_SEC } from '@psv/pip
 import type { PlannedSegment } from '@psv/pipeline/types.js';
 import { type BuildCtx, buildSegment, buildStock } from './build.ts';
 import { videoCuePositions } from './collect.ts';
+import { demuxEarly } from './early.ts';
 import { exactSpan, planSegments, playlistOf } from './plan.ts';
 import { respond, streamBody } from './respond.ts';
 import { tagRequests, tapRangeRequests } from './tap.ts';
@@ -59,6 +62,8 @@ interface Opts {
   exact: boolean;
   stream: boolean;
   tail: boolean;
+  early: boolean;
+  pre0: boolean;
   test: string | null;
 }
 const sessions = new Map<string, Promise<Session>>();
@@ -67,7 +72,12 @@ async function open(file: string, segSec: number, opts: Opts): Promise<Session> 
   const ts = performance.now();
   tagRequests('open');
   const url = opts.test ? `/${file}?r=${encodeURIComponent(opts.test)}` : `/${file}`;
-  const { demux, source } = opts.tail ? await demuxUrlRanged(url, { tailMin: TAIL_MIN }) : await demuxUrlRanged(url);
+  const window = new AbortController();
+  const tailMin = opts.tail ? TAIL_MIN : undefined;
+  const { demux, source } =
+    opts.early || opts.pre0
+      ? await demuxEarly(url, { tail: opts.early, pre0: opts.pre0, tailMin, signal: window.signal, tag: tagRequests })
+      : await demuxUrlRanged(url, tailMin === undefined ? {} : { tailMin });
   const clusters = await readClusterIndex(demux.input);
   const size = (await source.getSizeOrNull()) ?? 0;
   const index =
@@ -81,7 +91,7 @@ async function open(file: string, segSec: number, opts: Opts): Promise<Session> 
   const cues = opts.exact ? await videoCuePositions(demux) : null;
   const ctx: BuildCtx = { demux, plan, keyframes: index.keyframes.map((k) => k.timestamp), cues };
   log(
-    `open ${file} seg=${segSec}s ahead=${opts.ahead} exact=${+opts.exact} stream=${+opts.stream} ${Math.round(performance.now() - ts)}ms video=${demux.videoDecoderConfig.codec} audio=${demux.audioDecoderConfig?.codec ?? '-'} segments=${plan.length} clusters=${clusters.length} videoCues=${cues?.size ?? '-'} tail=${opts.tail ? 'exact' : '4MiB'}`,
+    `open ${file} seg=${segSec}s ahead=${opts.ahead} exact=${+opts.exact} stream=${+opts.stream} index=${opts.early ? 'early' : '-'} pre0=${+opts.pre0} ${Math.round(performance.now() - ts)}ms video=${demux.videoDecoderConfig.codec} audio=${demux.audioDecoderConfig?.codec ?? '-'} segments=${plan.length} clusters=${clusters.length} videoCues=${cues?.size ?? '-'} tail=${opts.tail ? 'exact' : '4MiB'}`,
   );
   const s: Session = {
     demux,
@@ -95,7 +105,7 @@ async function open(file: string, segSec: number, opts: Opts): Promise<Session> 
     lastIndex: -1,
     done: new Map(),
     queue: Promise.resolve(),
-    window: new AbortController(),
+    window,
     ahead: opts.ahead,
     opts,
     ctx,
@@ -226,6 +236,8 @@ function session(key: string, file: string, segSec: number, url: URL, name: stri
     exact: q.get('exact') === '1',
     stream: q.get('stream') === '1',
     tail: q.get('tail') === 'exact',
+    early: q.get('index') === 'early',
+    pre0: q.get('pre0') === '1',
     test: q.get('r'),
   });
   sessions.set(key, p);

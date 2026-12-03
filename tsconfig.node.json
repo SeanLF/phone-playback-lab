@@ -3,5 +3,5 @@
   "compilerOptions": { "module": "nodenext", "moduleResolution": "nodenext", "lib": ["es2023"], "types": ["node"] },
   "include": ["serve.ts", "server/**/*.ts", "rolldown.config.ts", "vitest.config.ts", "tools/**/*.ts"],
   // Checked by tools/tsconfig.differential.json, against playsvideo's declarations.
-  "exclude": ["tools/differential*.ts", "tools/sw-node.ts"]
+  "exclude": ["tools/differential*.ts", "tools/sw-node.ts", "tools/startup.test.ts"]
 }

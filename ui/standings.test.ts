@@ -58,6 +58,12 @@ describe('variant names', () => {
     expect(pageLabel('sws/index.html?seg=2&exact=1&tail=exact')).toBe('Safari, exact ranges, small index read');
     expect(pageArm('sws/index.html?seg=2&exact=1&tail=exact&r=t1')).toBe('sws2xt');
     expect(armLabel('sws2xts')).toBe('Safari, exact ranges, small index read, streamed segments');
+    expect(pageArm('sws/index.html?seg=2&exact=1&tail=exact&index=early&pre0=1')).toBe('sws2xtep');
+    expect(armLabel('sws2xte')).toBe('Safari, exact ranges, small index read, index early');
+    expect(armLabel('sws2xtp')).toBe('Safari, exact ranges, small index read, segment 0 early');
+    expect(pageLabel('sws/index.html?exact=1&tail=exact&pre0=1&r=t1')).toBe(
+      'Safari, exact ranges, small index read, segment 0 early',
+    );
   });
   it('keeps query keys no variant covers, and unknown arms as they are', () => {
     expect(pageLabel('sws/index.html?seg=2&probe=1')).toBe('Safari, probe=1');

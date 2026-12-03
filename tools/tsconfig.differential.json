@@ -9,5 +9,12 @@
       "mediabunny": ["../../playsvideo/node_modules/mediabunny"]
     }
   },
-  "include": ["differential.ts", "differential.test.ts", "differential-broken.test.ts", "sw-node.ts", "fmp4.ts"]
+  "include": [
+    "differential.ts",
+    "differential.test.ts",
+    "differential-broken.test.ts",
+    "sw-node.ts",
+    "fmp4.ts",
+    "startup.test.ts"
+  ]
 }

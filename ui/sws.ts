@@ -2,6 +2,8 @@
 //   ?seg=N  target segment length (s)   ?ahead=N  build N segments ahead   ?bw=F  declare F × average bitrate
 //   ?exact=1  fetch only the clusters a segment lives in   ?stream=1  stream segment bodies, a fragment per keyframe
 //   ?tail=exact  read the file's index from where it starts, not the last 4 MiB
+//   ?index=early  fetch the file's end (its index) alongside the header   ?pre0=1  fetch segment 0's bytes as soon
+//   as the header is in, while the index loads
 // run() puts the test into a container and runs it: sws/index.html calls it for its own <main>
 // (ui/sws-page.ts), and the phone's remote calls it for a test asked for with frame=0, in its own document
 // instead of an iframe (#34), from this module built alone as sws/test.js.
@@ -34,6 +36,8 @@ function playlist(q: URLSearchParams): string {
   if (q.get('exact') === '1') query.set('exact', '1');
   if (q.get('tail') === 'exact') query.set('tail', 'exact');
   if (q.get('stream') === '1') query.set('stream', '1');
+  if (q.get('index') === 'early') query.set('index', 'early');
+  if (q.get('pre0') === '1') query.set('pre0', '1');
   if (r) query.set('r', r);
   query.set('fresh', String(Date.now()));
   return bw ? `${base}master.m3u8?bw=${bw}&${query}` : `${base}index.m3u8?${query}`;

@@ -24,14 +24,23 @@ function classify(off: number, len: number, signal: AbortSignal | null | undefin
   return { who: tag, kind: 'prefetch' };
 }
 
+// A byte range's offset and length. A suffix range (the file's last bytes, early.ts) starts where the server's
+// Content-Range says: 0 until it answers.
+function rangeOf(range: string): { off: number; len: number; suffix: boolean } | null {
+  const m = /^bytes=(\d+)-(\d+)$/.exec(range);
+  if (m) return { off: Number(m[1]), len: Number(m[2]) - Number(m[1]) + 1, suffix: false };
+  const tail = /^bytes=-(\d+)$/.exec(range);
+  return tail ? { off: 0, len: Number(tail[1]), suffix: true } : null;
+}
+
 export function tapRangeRequests(log: (m: string) => void): void {
   const inner = self.fetch.bind(self);
   self.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-    const m = /^bytes=(\d+)-(\d+)$/.exec(new Headers(init?.headers).get('range') ?? '');
-    if (!m) return inner(input, init);
-    const off = Number(m[1]);
-    const len = Number(m[2]) - off + 1;
-    const { who, kind } = classify(off, len, init?.signal);
+    const asked = rangeOf(new Headers(init?.headers).get('range') ?? '');
+    if (!asked) return inner(input, init);
+    let { off } = asked;
+    const { len, suffix } = asked;
+    const { who, kind } = suffix ? { who: tag, kind: 'prefetch' } : classify(off, len, init?.signal);
     const ts = performance.now();
     let got = 0;
     let ttfb = -1;
@@ -50,6 +59,7 @@ export function tapRangeRequests(log: (m: string) => void): void {
       throw e;
     }
     ttfb = Math.round(performance.now() - ts);
+    if (suffix) off = Number(/^bytes (\d+)-/.exec(res.headers.get('Content-Range') ?? '')?.[1] ?? 0);
     if (!res.body) return res;
     const reader = res.body.getReader();
     const body = new ReadableStream<Uint8Array>({

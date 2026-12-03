@@ -10,20 +10,23 @@ const PLAYERS_BY_ARM: Record<string, string> = {
 const DEFAULT_SEG = '2';
 
 // An arm id as the pages report it (sws2xa3bw1.5, current): x = exact byte ranges, t = small index read
-// (tail=exact), s = streamed segments, aN = N built ahead, bwF = declared bitrate × F, -frameless = run in
+// (tail=exact), s = streamed segments, e = index fetched with the header (index=early), p = segment 0's bytes
+// fetched once the header is in (pre0=1), aN = N built ahead, bwF = declared bitrate × F, -frameless = run in
 // the remote's own document, not an iframe (frame=0, #34), as swsArm names it.
-const SWS = /^sws(\d+)(x?)(t?)(s?)(?:a(\d+))?(?:bw([\d.]+))?(-frameless)?$/;
+const SWS = /^sws(\d+)(x?)(t?)(s?)(e?)(p?)(?:a(\d+))?(?:bw([\d.]+))?(-frameless)?$/;
 export function armLabel(arm: string): string {
   const named = PLAYERS_BY_ARM[arm];
   if (named) return named;
   const m = SWS.exec(arm);
   if (!m) return arm;
-  const [, seg, exact, tail, stream, ahead, bw, frameless] = m;
+  const [, seg, exact, tail, stream, early, pre0, ahead, bw, frameless] = m;
   const diffs: string[] = [];
   if (seg !== DEFAULT_SEG) diffs.push(`${seg} s segments`);
   if (exact) diffs.push('exact ranges');
   if (tail) diffs.push('small index read');
   if (stream) diffs.push('streamed segments');
+  if (early) diffs.push('index early');
+  if (pre0) diffs.push('segment 0 early');
   if (ahead) diffs.push(ahead === '2' ? 'builds ahead' : `builds ${ahead} ahead`);
   if (bw) diffs.push(`bitrate ×${bw}`);
   if (frameless) diffs.push('no iframe');
@@ -31,7 +34,21 @@ export function armLabel(arm: string): string {
 }
 
 // Query keys that set the arm; anything else a page URL carries is named after the variant.
-const ARM_KEYS = new Set(['arm', 'seg', 'ahead', 'bw', 'exact', 'tail', 'stream', 'frame', 'src', 'seeks', 'r']);
+const ARM_KEYS = new Set([
+  'arm',
+  'seg',
+  'ahead',
+  'bw',
+  'exact',
+  'tail',
+  'stream',
+  'index',
+  'pre0',
+  'frame',
+  'src',
+  'seeks',
+  'r',
+]);
 
 // The Service Worker page's variant from its query (ui/sws.ts reports it); frameless: whether it runs in the
 // remote's own document, which the page knows better than its URL.
@@ -39,8 +56,9 @@ export function swsArm(q: URLSearchParams, frameless = q.get('frame') === '0'): 
   const ahead = Number(q.get('ahead') ?? 0);
   const flag = (k: string, c: string) => (q.get(k) === '1' ? c : '');
   const tail = q.get('tail') === 'exact' ? 't' : '';
+  const early = q.get('index') === 'early' ? 'e' : '';
   const bw = q.get('bw');
-  return `sws${q.get('seg') ?? 2}${flag('exact', 'x')}${tail}${flag('stream', 's')}${ahead > 0 ? `a${ahead}` : ''}${bw ? `bw${bw}` : ''}${frameless ? '-frameless' : ''}`;
+  return `sws${q.get('seg') ?? 2}${flag('exact', 'x')}${tail}${flag('stream', 's')}${early}${flag('pre0', 'p')}${ahead > 0 ? `a${ahead}` : ''}${bw ? `bw${bw}` : ''}${frameless ? '-frameless' : ''}`;
 }
 
 const PAGES: Record<string, (q: URLSearchParams) => string> = {
