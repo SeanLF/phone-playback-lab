@@ -6,10 +6,12 @@ pnpm = "10.33.0"
 
 [tasks.lint]
 description = "Format and lint (biome)"
+depends = ["deps"]
 run = "pnpm exec biome check --error-on-warnings ."
 
 [tasks.types]
 description = "Types (tsc 7.1): pages, Node files, Service Workers"
+depends = ["deps"]
 run = [
   "pnpm exec tsc -p tsconfig.json",
   "pnpm exec tsc -p tsconfig.node.json",
@@ -21,32 +23,41 @@ run = [
 
 [tasks.unused]
 description = "Unused files, exports and dependencies (knip)"
+depends = ["deps"]
 run = "pnpm exec knip"
 
 [tasks.imports]
 description = "Import rules (dependency-cruiser)"
+depends = ["deps"]
 run = "pnpm exec depcruise ui spikes tools server serve.ts --config .dependency-cruiser.mjs"
 
 [tasks.length]
 description = "No source file over 300 lines"
+depends = ["deps"]
 run = "node tools/guard-length.ts"
 
 [tasks.test]
 description = "Tests (vitest)"
+depends = ["deps"]
 run = "pnpm exec vitest run"
 
 [tasks.secrets]
 description = "Secrets (gitleaks)"
+depends = ["deps"]
 run = "gitleaks dir . --no-banner --redact --exit-code 1 --max-target-megabytes 5"
+
+[tasks.deps]
+description = "Install exactly the locked dependencies (fails if package.json and the lockfile disagree)"
+run = "pnpm install --frozen-lockfile"
 
 [tasks.build]
 description = "Build the browser scripts into www/ (rolldown)"
-depends = ["types"]
+depends = ["deps", "types"]
 run = "pnpm exec rolldown -c rolldown.config.ts"
 
 [tasks.appearance]
 description = "Check WebKit light/dark switches and the remote's reload in screenshots"
-depends = ["build"]
+depends = ["deps", "build"]
 run = ["pnpm exec playwright install webkit", "pnpm run check:appearance"]
 
 [tasks.frameless]
