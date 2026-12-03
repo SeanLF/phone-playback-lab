@@ -75,10 +75,47 @@ describe('speculative startup reads', () => {
         headers: { 'Content-Range': `bytes ${7 * MIB}-${8 * MIB - 1}/${8 * MIB}` },
       }),
     );
+    await vi.advanceTimersByTimeAsync(0); // let the suffix settle; a read before that goes to RangeSource
     const count = ranges.length;
     const late = await source._read(7 * MIB + 4, 7 * MIB + 8);
     expect(late.bytes[0]).toBe(99);
     expect(late.offset).toBe(7 * MIB);
+    expect(ranges).toHaveLength(count);
+  });
+
+  it('after the first late suffix, tail reads stop waiting for it', async () => {
+    vi.useFakeTimers();
+    let release = (_: Response) => {};
+    const { source, ranges } = setup(
+      8 * MIB,
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    );
+    await source._retrieveSize();
+    const first = source._read(8 * MIB - 4, 8 * MIB);
+    await vi.advanceTimersByTimeAsync(500);
+    await first;
+    for (const at of [8 * MIB - 8, 8 * MIB - 12]) {
+      let done = false;
+      const r = source._read(at, at + 4).then(() => {
+        done = true;
+      });
+      await vi.advanceTimersByTimeAsync(10);
+      expect(done).toBe(true);
+      await r;
+    }
+    release(
+      new Response(new Uint8Array(MIB).fill(99), {
+        status: 206,
+        headers: { 'Content-Range': `bytes ${7 * MIB}-${8 * MIB - 1}/${8 * MIB}` },
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(0);
+    const count = ranges.length;
+    const late = await source._read(7 * MIB + 4, 7 * MIB + 8);
+    expect(late.bytes[0]).toBe(99);
     expect(ranges).toHaveLength(count);
   });
 

@@ -43,6 +43,7 @@ interface Early {
   tag: (t: string) => void;
 }
 
+type Tail = { start: number; total: number; bytes: Uint8Array };
 type Read = { bytes: Uint8Array; view: DataView; offset: number };
 
 export class EarlySource extends RangeSource {
@@ -50,7 +51,11 @@ export class EarlySource extends RangeSource {
   private readonly fileUrl: string;
   private sized: Promise<number> | null = null;
   private fileSize = 0;
-  private tailBytes: Promise<{ start: number; total: number; bytes: Uint8Array } | null> | null = null;
+  private tailBytes: Promise<Tail | null> | null = null;
+  // The suffix's value once it has settled (null if it failed), and whether any read has already given up waiting.
+  private tail: Tail | null = null;
+  private tailSettled = false;
+  private tailLate = false;
 
   constructor(url: string, early: Early, tailMin?: number) {
     // RangeSource forwards its first argument to fetch unchanged. Its declaration only accepts string,
@@ -63,7 +68,13 @@ export class EarlySource extends RangeSource {
   // Once per source: demuxSource's adapter calls it directly, then sw.ts asks this source for its size again.
   override _retrieveSize(): Promise<number> {
     this.sized ??= (async () => {
-      if (this.early.tail > 0) this.tailBytes = this.fetchTail(this.early.tail);
+      if (this.early.tail > 0) {
+        this.tailBytes = this.fetchTail(this.early.tail);
+        void this.tailBytes.then((t) => {
+          this.tail = t;
+          this.tailSettled = true;
+        });
+      }
       this.fileSize = await super._retrieveSize();
       if (this.early.ahead > 0 && this.fileSize > HEADER_BYTES) {
         this.early.tag('pre0');
@@ -79,15 +90,22 @@ export class EarlySource extends RangeSource {
     this.early.signal.throwIfAborted();
     if (Math.min(end, this.fileSize) <= Math.min(HEADER_BYTES, this.fileSize)) return super._read(start, end);
     if (this.tailBytes && this.fileSize > 0 && start >= this.fileSize - this.early.tail) {
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const tail = await Promise.race([
-        this.tailBytes,
-        new Promise<null>((resolve) => {
-          // Bound this read only. A slow suffix can still satisfy later reads on a capped link.
-          timer = setTimeout(() => resolve(null), 500);
-        }),
-      ]).finally(() => clearTimeout(timer));
-      this.early.signal.throwIfAborted();
+      let tail = this.tail;
+      if (!this.tailSettled && !this.tailLate) {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        // Only the first read to wait pays the bound; after one timeout, later reads go straight to RangeSource
+        // unless the suffix has arrived by then. A slow suffix can still satisfy those reads once it lands.
+        tail = await Promise.race([
+          this.tailBytes,
+          new Promise<null>((resolve) => {
+            timer = setTimeout(() => {
+              this.tailLate = true;
+              resolve(null);
+            }, 500);
+          }),
+        ]).finally(() => clearTimeout(timer));
+        this.early.signal.throwIfAborted();
+      }
       if (
         tail &&
         tail.total === this.fileSize &&
