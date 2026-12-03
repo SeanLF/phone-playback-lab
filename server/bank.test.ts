@@ -60,7 +60,7 @@ describe('a round on the fake remote', () => {
       // The fake remote is no iPhone.
       device: 'other',
       media: [{ file: DEFAULT_SRC, sha256: SHA, matchesManifest: true }],
-      variants: [{ page: 'sws/index.html?fake=300', arm: 'sws2' }],
+      variants: [{ page: 'sws/index.html?fake=300', arm: 'sws2-chain' }],
     });
     const events = readStored(gunzipSync(readFileSync(join(dir, 'events.jsonl.gz'))).toString('utf8'));
     expect(events.map((e) => e.type)).toContain('test-done');

@@ -165,7 +165,7 @@ export function runPage(r: RoundState, now: number): ScreenSpec {
   const numbers = new Map(r.tests.map((t, i) => [t.test, i + 1]));
   const named = labelsVariants(vs.length);
   const columns = vs.map((v, i) => {
-    const tests = r.tests.filter((t) => pageLabel(t.page) === v.label);
+    const tests = r.tests.filter((t) => pageLabel(t.page) === v.key);
     const chart = b.add(`col${i}.chart`, {
       type: 'Chart',
       props: {

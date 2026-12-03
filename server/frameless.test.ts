@@ -51,8 +51,12 @@ describe('a test without an iframe', () => {
 
     const meta = JSON.parse(readFileSync(join(l.dir, s.last?.bank ?? '-', 'meta.json'), 'utf8'));
     expect(meta.variants).toEqual([
-      { page: 'sws/index.html?fake=600', arm: 'sws2', label: 'Safari, fake=600' },
-      { page: 'sws/index.html?frame=0&fake=600', arm: 'sws2-frameless', label: 'Safari, no iframe, fake=600' },
+      { page: 'sws/index.html?fake=600', arm: 'sws2-chain', label: 'Safari, frame-callback chain, fake=600' },
+      {
+        page: 'sws/index.html?frame=0&fake=600',
+        arm: 'sws2-frameless-chain',
+        label: 'Safari, no iframe, frame-callback chain, fake=600',
+      },
     ]);
   });
 

@@ -13,7 +13,8 @@ const DEFAULT_SEG = '2';
 // (tail=exact), s = streamed segments, e = index fetched with the header (index=early), p = bytes after the header
 // prefetched once the header is in (pre0=1), aN = N built ahead, bwF = declared bitrate × F, -frameless = run in
 // the remote's own document, not an iframe (frame=0, #34), -chain = jumps timed from one running frame-callback
-// chain (chain=1, #29), as swsArm names it.
+// chain, the default since 2026-12-02 (#29); no -chain = per-jump frame requests (chain=0), as banked rounds
+// before that date record them. swsArm names it.
 const SWS = /^sws(\d+)(x?)(t?)(s?)(e?)(p?)(?:a(\d+))?(?:bw([\d.]+))?(-frameless)?(-chain)?$/;
 // The suffixes swsArm adds to a custom arm's name (?arm=), in the order it adds them: the same words as the
 // sws ids' flags.
@@ -87,7 +88,7 @@ export function swsArm(q: URLSearchParams, frameless = q.get('frame') === '0'): 
   const tail = q.get('tail') === 'exact' ? 't' : '';
   const early = q.get('index') === 'early' ? 'e' : '';
   const bw = q.get('bw');
-  const chain = q.get('chain') === '1' ? '-chain' : '';
+  const chain = q.get('chain') === '0' ? '' : '-chain';
   const custom = q.get('arm');
   if (custom)
     return `${custom}${early ? '-index-early' : ''}${q.get('pre0') === '1' ? '-pre0' : ''}${frameless ? '-frameless' : ''}${chain}`;
@@ -114,3 +115,8 @@ const extras = (page: string): string[] =>
 
 // A test page in words: its variant, then any query keys no variant name covers.
 export const pageLabel = (page: string): string => [armLabel(pageArm(page)), ...extras(page)].join(', ');
+
+// A test in words. What the phone recorded wins: its arm id is what ran, the page's URL only says what was asked
+// for. Before its startup, a test has the label the plan recorded for it, or else its page's.
+export const testLabel = (t: { page: string; label?: string; startup?: { arm: string } | null }): string =>
+  t.startup?.arm ? armLabel(t.startup.arm) : t.label || pageLabel(t.page);

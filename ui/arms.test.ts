@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { armLabel, pageArm, pageLabel, swsArm } from './arms.ts';
+import { armLabel, pageArm, pageLabel, swsArm, testLabel } from './arms.ts';
 
 const flags = fc.record({
   seg: fc.constantFrom('1', '2', '4'),
@@ -22,13 +22,13 @@ const params = (f: Flags) => {
   if (f.index) q.set('index', 'early');
   if (f.pre0) q.set('pre0', '1');
   if (f.ahead) q.set('ahead', String(f.ahead));
-  if (f.chain) q.set('chain', '1');
+  if (!f.chain) q.set('chain', '0');
   return q;
 };
 const has = (label: string, part: string) => label.split(', ').includes(part);
 
 describe('arm identity', () => {
-  it('names the frame-callback chain: ids and labels differ with and without chain=1', () => {
+  it('names the frame-callback chain: ids and labels differ with and without chain=0', () => {
     fc.assert(
       fc.property(flags, (f) => {
         const on = params({ ...f, chain: true });
@@ -56,14 +56,38 @@ describe('arm identity', () => {
     );
   });
 
-  it('keeps a custom arm name and adds the chain to it', () => {
-    expect(swsArm(new URLSearchParams('arm=mine&chain=1'))).toBe('mine-chain');
+  it('keeps a custom arm name and adds the chain to it, unless chain=0', () => {
+    expect(swsArm(new URLSearchParams('arm=mine'))).toBe('mine-chain');
+    expect(swsArm(new URLSearchParams('arm=mine&chain=0'))).toBe('mine');
+  });
+
+  it('leaves the chain off only for chain=0: a page without the key runs the chain', () => {
+    expect(swsArm(new URLSearchParams('seg=2&exact=1'))).toBe('sws2x-chain');
+    expect(swsArm(new URLSearchParams('seg=2&exact=1&chain=0'))).toBe('sws2x');
   });
 
   it('names the chain on the plain index-early page in words, not as a query key', () => {
-    const page = 'sws/index.html?seg=2&exact=1&tail=exact&index=early&chain=1';
+    const page = 'sws/index.html?seg=2&exact=1&tail=exact&index=early';
     expect(pageLabel(page)).toMatch(/frame-callback chain$/);
-    expect(pageLabel(page)).not.toContain('chain=1');
+    expect(pageLabel(page)).not.toContain('chain=');
+  });
+
+  it('labels a test from its recorded arm id, whatever page it was asked for', () => {
+    fc.assert(
+      fc.property(flags, fc.webUrl(), (f, page) => {
+        const arm = swsArm(params(f), f.frameless);
+        expect(testLabel({ page, startup: { arm } })).toBe(armLabel(arm));
+      }),
+    );
+  });
+
+  it('labels a test with no recorded arm by the label its plan recorded, else by its page', () => {
+    expect(testLabel({ page: 'sws/index.html?seg=2&exact=1', label: 'Safari, exact ranges', startup: null })).toBe(
+      'Safari, exact ranges',
+    );
+    expect(testLabel({ page: 'sws/index.html?seg=2&exact=1', label: '', startup: null })).toBe(
+      pageLabel('sws/index.html?seg=2&exact=1'),
+    );
   });
 
   it('names the flags of a custom arm in words, whatever else the page carries', () => {

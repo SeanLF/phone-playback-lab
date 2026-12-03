@@ -1,7 +1,7 @@
 // What a round says so far, per variant and over time: who is ahead, what is being measured right
 // now and for how long, and when the round should end. Pure: no DOM; times are epoch ms.
 import { median } from 'simple-statistics';
-import { pageLabel } from './arms.ts';
+import { pageLabel, testLabel } from './arms.ts';
 import { finished, type RoundState, stops, type TestState } from './round.ts';
 
 // Pages from before step-start existed: a jump starts this long after the page reported the previous
@@ -47,10 +47,10 @@ function standing(key: string, tests: TestState[]): VariantStanding {
   }
   const ms = jumps.map((j) => j.ms);
   const slowest = jumps.reduce<JumpDot | null>((a, j) => (a && a.ms >= j.ms ? a : j), null);
-  const page = tests[0]?.page ?? key;
+  const lead = tests[0];
   return {
     key,
-    label: pageLabel(page),
+    label: lead ? testLabel(lead) : key,
     planned: tests.length,
     runs: tests.filter(finished).length,
     firstPicture: medianOrNull(firsts),

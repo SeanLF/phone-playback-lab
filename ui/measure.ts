@@ -32,7 +32,7 @@ export interface MeasureOptions {
   /** Diagnosis (#29): parts of the page switched off (offParts, ui/test-media.ts); none by default. */
   off?: ReadonlySet<string>;
   /**
-   * Diagnosis (#29), off by default (?chain=1): one frame-callback chain runs from the start of the test to its end,
+   * Diagnosis (#29), on by default (?chain=0 turns it off): one frame-callback chain runs from the start of the test to its end,
    * and a jump's picture is the first callback after the seek call near the target, instead of one callback
    * requested before each seek. In desktop WebKit no per-seek request fired after a seek unless another chain was
    * running (www/rvfc-repro, chain=0&draw=0 against draw=0).
@@ -74,7 +74,7 @@ async function jump(
   before: Uint8ClampedArray | string | null,
   log?: (line: string) => void,
   nextFrame: (f: () => void) => void = requestAnimationFrame, // ?off=raf: a 16 ms timer instead
-  chain: Chain | null = null, // ?chain=1: the picture comes from the running chain, not a request of its own
+  chain: Chain | null = null, // the default chain: the picture comes from the running chain, not a request of its own
 ) {
   let pictureAt: number | null = null,
     movedAt: number | null = null,

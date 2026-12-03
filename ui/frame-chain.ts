@@ -1,4 +1,4 @@
-// One requestVideoFrameCallback chain kept running for a whole test (?chain=1, ui/measure.ts).
+// One requestVideoFrameCallback chain kept running for a whole test (the default; ?chain=0 turns it off, ui/measure.ts).
 import { endsJump } from './jump-frame.ts';
 
 // One request-again frame-callback chain. waitFor: the next callback that ends the jump (endsJump) goes to `got`.
