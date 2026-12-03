@@ -23,13 +23,6 @@ const DOT = {
 
 const MIN = { sm: '14rem', md: '20rem', lg: '26rem' } as const;
 const SIZE = { large: 240, small: 96, tiny: 56 } as const;
-const ITEM_DOT = {
-  done: 'bg-status-ok',
-  running: 'bg-status-run animate-pulse',
-  waiting: 'bg-border',
-  failed: 'bg-status-bad',
-} as const;
-
 const { registry } = defineRegistry(catalog, {
   components: {
     Stack: ({ props, children }) => (
@@ -72,11 +65,11 @@ const { registry } = defineRegistry(catalog, {
     Table: ({ props }) => {
       // A column of numbers is right-aligned throughout, a stray text cell in it too.
       const numeric = new Set(
-        props.rows.flatMap((row) => row.flatMap((cell, i) => (typeof cell === 'number' ? [i] : []))),
+        props.numeric ?? props.rows.flatMap((row) => row.flatMap((cell, i) => (typeof cell === 'number' ? [i] : []))),
       );
       const align = (i: number) => (numeric.has(i) ? 'text-right tabular-nums' : '');
       return (
-        <Table className="text-xs sm:text-sm [&_td]:px-1.5 [&_th]:px-1.5 sm:[&_td]:px-2 sm:[&_th]:px-2">
+        <Table className="[&_td:first-child]:min-w-16 text-xs sm:text-sm [&_td]:px-1.5 [&_th]:px-1.5 sm:[&_td]:px-2 sm:[&_th]:px-2">
           <TableCaption className="sr-only">{props.caption}</TableCaption>
           {props.columns.length > 0 && (
             <TableHeader>
@@ -104,7 +97,17 @@ const { registry } = defineRegistry(catalog, {
                       numeric.has(i) && 'font-semibold',
                     )}
                   >
-                    {typeof cell === 'number' ? cell.toLocaleString('en-US') : cell}
+                    {typeof cell === 'number' ? (
+                      cell.toLocaleString('en-US')
+                    ) : typeof cell === 'object' ? (
+                      <i
+                        role="img"
+                        aria-label="Measuring"
+                        className="inline-block size-2 animate-pulse rounded-full bg-status-run"
+                      />
+                    ) : (
+                      cell
+                    )}
                   </TableCell>
                 ))}
               </TableRow>
@@ -121,37 +124,13 @@ const { registry } = defineRegistry(catalog, {
         {children}
       </div>
     ),
-    List: ({ props, children }) => (
-      <ul aria-label={props.label} className="m-0 flex list-none flex-col gap-1 p-0">
-        {children}
-      </ul>
-    ),
-    ListItem: ({ props, children }) => (
-      <li aria-current={props.state === 'running' ? 'step' : undefined} className="flex flex-col gap-1">
-        <div className={cn('flex items-baseline gap-2 text-sm', props.state === 'waiting' && 'text-muted-foreground')}>
-          <i className={cn('size-2 shrink-0 translate-y-px self-center rounded-full', ITEM_DOT[props.state])} />
-          <span className={cn('min-w-0 flex-1', props.state === 'running' && 'font-semibold')}>{props.label}</span>
-          {props.value && (
-            <span
-              className={cn('w-44 shrink-0 text-right tabular-nums', props.state === 'failed' && 'text-status-bad')}
-            >
-              {props.value}
-            </span>
-          )}
-        </div>
-        {props.note && <p className="m-0 pl-4 text-xs text-status-bad">{props.note}</p>}
-        {children && <ul className="m-0 flex list-none flex-col gap-1 p-0 pl-4">{children}</ul>}
-      </li>
-    ),
+    // The caption names the chart for screen readers; the page says once what the dots and the line are.
     Chart: ({ props }) =>
       props.values.length ? (
-        <figure className="m-0">
-          <figcaption className="text-xs text-muted-foreground">{props.caption}</figcaption>
-          <JumpChart values={props.values} median={props.median} max={props.max} caption={props.caption} />
-        </figure>
+        <JumpChart values={props.values} median={props.median} max={props.max} caption={props.caption} />
       ) : (
         // The chart's height, so the first jump moves nothing.
-        <p className="m-0 flex h-[8.75rem] items-center text-xs text-muted-foreground">{props.caption}: none yet</p>
+        <div className="h-28" />
       ),
     Link: ({ props }) => (
       <a href={props.href} className={buttonVariants({ variant: 'link' })}>

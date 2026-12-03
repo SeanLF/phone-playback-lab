@@ -5,10 +5,10 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { pageLabel } from './arms.ts';
 import { type LabEvent, readStored } from './events.ts';
-import { type RoundState, reduce } from './round.ts';
+import { type RoundState, reduce, stops } from './round.ts';
 import { diag5 } from './run-diag5.fixture.ts';
 import { connectingPage, noRoundPage, runPage } from './run-spec.ts';
-import { variantNames } from './variant-names.ts';
+import { labelsVariants, variantNames } from './variant-names.ts';
 import { parseSpec, propOf, type ScreenSpec } from './view-spec.ts';
 
 type Timed = LabEvent & { at: string };
@@ -85,19 +85,27 @@ const fold = (events: Timed[]): RoundState => {
   return r;
 };
 
-// The spec read back as a tree: each column's title and its test rows, in order.
+// The spec read back: each column's title and its table (header, rows).
 const kids = (spec: ScreenSpec, id: string): string[] => spec.elements[id]?.children ?? [];
+type Cell = string | number | { measuring: true };
 const columns = (spec: ScreenSpec) =>
-  kids(spec, 'cols').map((col) => ({
-    title: propOf(spec, col, 'title') as string,
-    tests: kids(spec, kids(spec, col).find((c) => spec.elements[c]?.type === 'List') ?? ''),
-  }));
+  kids(spec, 'cols').map((col) => {
+    const table = kids(spec, col).find((c) => spec.elements[c]?.type === 'Table') ?? '';
+    return {
+      title: propOf(spec, col, 'title') as string | null,
+      header: propOf(spec, table, 'columns') as string[],
+      rows: propOf(spec, table, 'rows') as Cell[][],
+    };
+  });
 const strings = (spec: ScreenSpec): [id: string, text: string][] =>
-  Object.entries(spec.elements).flatMap(([id, el]) =>
-    Object.values(el.props as Record<string, unknown>).flatMap((v) =>
-      typeof v === 'string' ? [[id, v] as [string, string]] : [],
-    ),
-  );
+  Object.entries(spec.elements).flatMap(([id, el]) => {
+    const p = el.props as Record<string, unknown>;
+    const cells = el.type === 'Table' ? (p['rows'] as Cell[][]).flat().concat(p['columns'] as string[]) : [];
+    return [...Object.values(p), ...cells].flatMap((v) => (typeof v === 'string' ? [[id, v] as [string, string]] : []));
+  });
+const testNumber = (row: Cell[]) => Number(/\d+/.exec(String(row[0]))?.[0]);
+const nameOf = (r: RoundState, test: string, names: Map<string, string>) =>
+  names.get(pageLabel(r.tests.find((t) => t.test === test)?.page ?? ''));
 
 describe('runPage', () => {
   it('is a spec the catalog accepts', () => {
@@ -109,40 +117,62 @@ describe('runPage', () => {
     );
   });
 
-  it('lists every test once, under its own variant, in run order', () => {
+  it("gives each test one row, in its own variant's table, in run order", () => {
     fc.assert(
       fc.property(round, ({ events, now }) => {
         const r = fold(events);
         const spec = runPage(r, now);
-        const { names } = variantNames([...new Set(r.tests.map((t) => pageLabel(t.page)))]);
+        const labels = [...new Set(r.tests.map((t) => pageLabel(t.page)))];
+        const { names } = variantNames(labels);
         const cols = columns(spec);
-        expect(cols.flatMap((c) => c.tests).sort()).toEqual(r.tests.map((t) => t.test).sort());
-        for (const col of cols) {
-          const mine = r.tests.filter((t) => names.get(pageLabel(t.page)) === col.title).map((t) => t.test);
-          expect(col.tests).toEqual(mine);
-          const numbers = col.tests.map((id) => Number(/\d+/.exec(propOf(spec, id, 'label') as string)?.[0]));
-          expect(numbers).toEqual(mine.map((id) => r.tests.findIndex((t) => t.test === id) + 1));
-        }
-      }),
-    );
-  });
-
-  it('counts, per variant, the runs the column lists as over', () => {
-    fc.assert(
-      fc.property(round, ({ events, now }) => {
-        const spec = runPage(fold(events), now);
-        const rows = propOf(spec, 'table', 'rows') as (string | number)[][];
-        const cols = columns(spec);
-        expect(rows.map((row) => row[0])).toEqual(cols.map((c) => c.title));
+        expect(cols).toHaveLength(labels.length);
+        expect(cols.flatMap((c) => c.rows.map(testNumber)).sort((a, b) => a - b)).toEqual(r.tests.map((_, i) => i + 1));
         cols.forEach((col, i) => {
-          const over = col.tests.filter((id) => ['done', 'failed'].includes(propOf(spec, id, 'state') as string));
-          expect(rows[i]?.[1]).toBe(over.length);
+          const mine = r.tests.flatMap((t, n) => (pageLabel(t.page) === labels[i] ? [n + 1] : []));
+          expect(col.rows.map(testNumber)).toEqual(mine);
+          expect(col.title).toBe(labelsVariants(labels.length) ? names.get(labels[i] ?? '') : null);
         });
       }),
     );
   });
 
-  it('says each fact once: what the variants share only in the header, a name only as a title and a table row', () => {
+  it('states the jump targets once per table, in its header, never in a cell', () => {
+    fc.assert(
+      fc.property(round, ({ events, now }) => {
+        const spec = runPage(fold(events), now);
+        for (const col of columns(spec)) {
+          expect(col.header.slice(0, 2)).toEqual(['Test', 'First picture (ms)']);
+          expect(col.header.length).toBeGreaterThan(2);
+          expect(col.rows.map((row) => row.length)).toEqual(col.rows.map(() => col.header.length));
+          const words = col.rows.flatMap((row) => row.slice(1).filter((c) => typeof c === 'string'));
+          expect(words.filter((w) => /\d:\d\d/.test(String(w)))).toEqual([]);
+        }
+      }),
+    );
+  });
+
+  it('counts, per variant, the runs its table lists as over', () => {
+    fc.assert(
+      fc.property(round, ({ events, now }) => {
+        const r = fold(events);
+        const spec = runPage(r, now);
+        const summary = propOf(spec, 'table', 'rows') as (string | number)[][];
+        const named = labelsVariants(columns(spec).length);
+        const { names } = variantNames([...new Set(r.tests.map((t) => pageLabel(t.page)))]);
+        columns(spec).forEach((col, i) => {
+          const done = col.rows.filter((row) => {
+            const t = r.tests[testNumber(row) - 1];
+            return t?.status === 'done' || t?.status === 'failed';
+          });
+          expect(summary[i]?.[named ? 1 : 0]).toBe(done.length);
+          if (named) expect(summary[i]?.[0]).toBe(col.title);
+        });
+        void names;
+      }),
+    );
+  });
+
+  it('says each fact once: shared parts only in the header, a variant named once as a title and once in the summary', () => {
     fc.assert(
       fc.property(round, ({ events, now }) => {
         const r = fold(events);
@@ -150,43 +180,51 @@ describe('runPage', () => {
         const labels = [...new Set(r.tests.map((t) => pageLabel(t.page)))];
         const { shared, names } = variantNames(labels);
         const text = strings(spec);
-        for (const part of shared) {
+        // With one variant the header names it; with several it says what they share.
+        const header = labelsVariants(labels.length) ? shared : labels;
+        for (const part of header) {
           const found = text.filter(([, t]) => t.includes(part)).map(([id]) => id);
           expect(found).toEqual(['shared']);
         }
-        for (const name of names.values()) {
-          for (const [id, t] of text) if (spec.elements[id]?.type === 'ListItem') expect(t).not.toContain(name);
+        if (labelsVariants(labels.length)) {
+          for (const name of names.values()) {
+            const found = text.filter(([, t]) => t === name).map(([id]) => id);
+            expect(found).toHaveLength(2);
+          }
         }
-        // A test's own row says its number once.
-        const labelsOfTests = r.tests.map((t) => propOf(spec, t.test, 'label'));
-        expect(new Set(labelsOfTests).size).toBe(labelsOfTests.length);
+        const rowLabels = columns(spec).flatMap((c) => c.rows.map((row) => row[0]));
+        expect(new Set(rowLabels).size).toBe(rowLabels.length);
+        void nameOf;
       }),
     );
   });
 
-  it('marks exactly the running test while a round runs, and none once it is over', () => {
+  it("marks one cell while a test runs, in that test's row, and none once the round is over", () => {
     fc.assert(
       fc.property(round, ({ events, now }) => {
         const r = fold(events);
-        const spec = runPage(r, now);
-        const marked = r.tests.filter((t) => propOf(spec, t.test, 'state') === 'running').map((t) => t.test);
-        expect(marked).toEqual(r.tests.filter((t) => t.status === 'running').map((t) => t.test));
-        if (r.tests.every((t) => t.status === 'done' || t.status === 'failed')) expect(marked).toEqual([]);
-        else if (r.tests.some((t) => t.status === 'running')) expect(marked).toHaveLength(1);
+        const rows = columns(runPage(r, now)).flatMap((c) => c.rows);
+        const marked = rows.filter((row) => row.some((c) => typeof c === 'object')).map(testNumber);
+        expect(rows.flat().filter((c) => typeof c === 'object')).toHaveLength(marked.length);
+        // A running test that has reported every stop is about to end and has nothing left to mark.
+        const running = r.tests.flatMap((t, i) =>
+          t.status === 'running' && stops(t).some((x) => !x.made) ? [i + 1] : [],
+        );
+        expect(marked).toEqual(running);
       }),
     );
   });
 
-  it('follows diag5 event by event: one running test from its start to its end', () => {
+  it('follows diag5 event by event: one marked test from its start to its end', () => {
     let r: RoundState | null = null;
     for (const e of readStored(diag5)) {
       r = reduce(r, e);
       if (!r) continue;
       const spec = runPage(r, Date.parse(e.at));
-      const running = r.tests.filter((t) => propOf(spec, t.test, 'state') === 'running').length;
-      expect(running).toBe(r.tests.filter((t) => t.status === 'running').length);
-      expect(running).toBeLessThanOrEqual(1);
-      if (e.type === 'test-start') expect(running).toBe(1);
+      const marked = columns(spec).flatMap((c) => c.rows.filter((row) => row.some((x) => typeof x === 'object')));
+      expect(marked.length).toBe(r.tests.filter((t) => t.status === 'running' && stops(t).some((x) => !x.made)).length);
+      expect(marked.length).toBeLessThanOrEqual(1);
+      if (e.type === 'test-start') expect(marked).toHaveLength(1);
       expect(parseSpec(JSON.stringify(spec)).ok).toBe(true);
     }
   });

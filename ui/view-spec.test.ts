@@ -34,7 +34,7 @@ describe('parseSpec', () => {
   });
 
   it('accepts numbers and text in a table, and refuses other cells', () => {
-    const table = (rows: unknown) => one('Table', { caption: 'c', columns: ['a', 'b'], rows });
+    const table = (rows: unknown) => one('Table', { caption: 'c', columns: ['a', 'b'], rows, numeric: null });
     expect(parseSpec(table([['x', 1]])).ok).toBe(true);
     expect(parseSpec(table([['x', null]])).ok).toBe(false);
   });

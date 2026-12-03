@@ -57,6 +57,7 @@ const EXAMPLES: [title: string, spec: unknown][] = [
           type: 'Table',
           props: {
             caption: 'Time to first picture and jump time by arm',
+            numeric: null,
             columns: ['Arm', 'First picture (ms)', 'Jump (ms)'],
             rows: [
               ['Service Worker', 1240, 312],

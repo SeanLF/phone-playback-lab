@@ -50,30 +50,19 @@ export const catalog = defineCatalog(schema, {
       props: z.object({
         caption: Text,
         columns: z.array(Text).max(20),
-        rows: z.array(z.array(z.union([Text, z.number().finite()])).max(20)).max(200),
+        // A cell is text, a number or a measuring marker (a pulsing dot: this cell is being measured now).
+        rows: z
+          .array(z.array(z.union([Text, z.number().finite(), z.object({ measuring: z.literal(true) })])).max(20))
+          .max(200),
+        // Columns (from 0) to right-align; null: the columns that hold a number.
+        numeric: z.array(z.number().int().min(0).max(19)).max(20).nullable(),
       }),
-      description: 'A table; a column holding numbers is right-aligned',
+      description: 'A table; numeric columns are right-aligned',
     },
     Columns: {
       props: z.object({ min: z.enum(['sm', 'md', 'lg']) }),
       slots: ['default'],
       description: 'Parts side by side while each has at least `min` of room, stacked when the screen is narrower',
-    },
-    List: {
-      props: z.object({ label: Text }),
-      slots: ['default'],
-      description: 'A list of ListItems; its label names it for screen readers',
-    },
-    ListItem: {
-      props: z.object({
-        label: Text,
-        value: Text.nullable(),
-        state: z.enum(['done', 'running', 'waiting', 'failed']),
-        note: Text.nullable(),
-      }),
-      slots: ['default'],
-      description:
-        'One row: a label, its value on the right, a state dot (running is marked as the current row), an optional note below and nested rows in the slot',
     },
     // Dots of numbers on one line (jump times), the median drawn across. `max` is the axis end, so charts can share a scale.
     Chart: {
