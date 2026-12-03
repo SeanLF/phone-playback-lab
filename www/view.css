@@ -14,11 +14,6 @@
 .v-pill[data-state="testing"] i { background: var(--accent); }
 .v-pill[data-state="failed"] i { background: var(--bad); }
 
-/* The red panda: large as on the idle page, small beside other parts */
-.v-mascot { display: block; aspect-ratio: 1; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; pointer-events: none; }
-.v-mascot[data-size="large"] { width: min(72vw, 44dvh, 320px); }
-.v-mascot[data-size="small"] { width: 96px; }
-
 .v-text { margin: 0; font: 600 17px/1.3 -apple-system, system-ui, sans-serif; letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .v-text[data-tone="muted"] { color: var(--muted); font-weight: 400; font-size: 13px; }
 .v-text[data-tone="bad"] { color: var(--bad); }

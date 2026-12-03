@@ -1,9 +1,8 @@
-// Draws a View (ui/view.ts) into an element with lit-html. Styles: www/view.css, on top of www/lab.css.
+// Draws a View (ui/view.ts) into an element with lit-html. Styles: www/view.css, on top of www/lab.css and www/mascot.css.
 // Text goes in as text, never markup. Calling it again with a new View updates what is there.
 import { html, nothing, render, type TemplateResult } from 'lit-html';
+import { mascot } from './mascot.ts';
 import type { View } from './view.ts';
-
-const src = (pose: string, px: number) => `/brand/redpanda/${pose}-${px}.webp`;
 
 function part(view: View): TemplateResult {
   switch (view.part) {
@@ -12,9 +11,7 @@ function part(view: View): TemplateResult {
     case 'pill':
       return html`<div class="v-pill" data-state=${view.state}><i></i><span>${view.text}</span></div>`;
     case 'mascot':
-      return html`<img class="v-mascot" data-size=${view.size} alt="" aria-hidden="true" decoding="async"
-        src=${src(view.pose, 512)} srcset="${src(view.pose, 256)} 256w, ${src(view.pose, 512)} 512w"
-        sizes=${view.size === 'large' ? '(max-width: 444px) 72vw, 320px' : '96px'}>`;
+      return mascot(view.pose, view.size === 'large' ? 240 : 96);
     case 'text':
       return html`<p class="v-text" data-tone=${view.tone ?? 'plain'}>${view.text}</p>`;
     case 'table': {
