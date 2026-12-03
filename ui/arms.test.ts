@@ -72,6 +72,11 @@ describe('arm identity', () => {
     expect(pageLabel(page)).not.toContain('chain=');
   });
 
+  it('names the direct page as the arm it reports, in words', () => {
+    expect(pageArm('direct/index.html?src=media/x.mp4&seeks=20,40')).toBe('direct-chain');
+    expect(pageLabel('direct/index.html?src=media/x.mp4&seeks=20,40')).toBe('direct, frame-callback chain');
+  });
+
   it('labels a test from its recorded arm id, whatever page it was asked for', () => {
     fc.assert(
       fc.property(flags, fc.webUrl(), (f, page) => {

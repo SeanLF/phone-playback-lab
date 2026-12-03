@@ -98,6 +98,8 @@ export function swsArm(q: URLSearchParams, frameless = q.get('frame') === '0'): 
 const PAGES: Record<string, (q: URLSearchParams) => string> = {
   sws: (q) => swsArm(q),
   psvm: (q) => q.get('arm') || 'psv',
+  // ui/direct.ts: the file as it is, timed from the frame-callback chain (a custom arm's words say so).
+  direct: (q) => q.get('arm') || 'direct-chain',
 };
 
 // The arm a test page (sws/index.html?seg=2) will report, as far as its URL tells; its startup event

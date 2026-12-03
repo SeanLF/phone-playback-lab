@@ -4,7 +4,7 @@
 //   ?tail=exact  read the file's index from where it starts, not the last 4 MiB
 //   ?chain=0  time jumps from a request per jump instead of one frame-callback chain kept running all test (#29);
 //   the chain is on by default
-//   ?off=a,b  switch parts of this page off to bisect #29 (names at offParts, ui/test-media.ts); none by default
+//   ?muted=0  play with sound on (muted by default)   ?off=a,b  switch parts of this page off to bisect #29 (names at offParts, ui/test-media.ts); none by default
 //   ?index=early  fetch the file's end (its index) alongside the header   ?pre0=1  prefetch after the header as soon
 //   as it is in, while the index loads
 // run() puts the test into a container and runs it: sws/index.html calls it for its own <main>
@@ -71,7 +71,7 @@ export function run(main: HTMLElement, q: URLSearchParams, frameless = false): T
   const v = document.createElement('video');
   const attributes = { 'aria-label': 'Test video', muted: '', playsinline: '', controls: '' };
   for (const [k, value] of Object.entries(attributes)) v.setAttribute(k, value);
-  v.muted = true;
+  v.muted = q.get('muted') !== '0'; // ?muted=0: sound on, to see whether muting hides the audio decoder (#15)
   const off = offParts(q);
   if (off.has('controls')) v.removeAttribute('controls');
   player.append(v);

@@ -73,5 +73,9 @@ export function createReport(test: string, off: ReadonlySet<string> = new Set())
       stopped();
       post({ ...e, test: TEST });
     },
+    decode(e) {
+      stopped();
+      post({ ...e, test: TEST });
+    },
   };
 }

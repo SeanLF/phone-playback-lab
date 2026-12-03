@@ -2,7 +2,7 @@
 // One fold over the event stream, shared by the phone's pill, the Mac's live page and the results
 // file, so all three count the same way. Pure: no DOM.
 import { median } from 'simple-statistics';
-import type { JumpEvent, LabEvent, StartupEvent } from './events.ts';
+import type { DecodeEvent, JumpEvent, LabEvent, StartupEvent } from './events.ts';
 import { DEFAULT_JUMPS } from './test-media.ts';
 
 // interrupted: cut short by the phone (test-interrupted); such a test leaves `tests` for `interrupted`.
@@ -17,6 +17,8 @@ export interface TestState {
   // When it finished (done or failed), as the server stamped it.
   endedAt: string | null;
   startup: (StartupEvent & { at: string | null }) | null;
+  // What the decoders had produced after 2.5 s of play (the decode event), for ui/formats.ts.
+  decode: DecodeEvent | null;
   jumps: (JumpEvent & { at: string | null })[];
   // When each stop's timer started on the phone (step-start events), by stop index (0: the load),
   // in epoch ms on the server's clock. Empty for rounds from before step-start existed.
@@ -66,6 +68,9 @@ function apply(t: TestState, e: Timed): void {
     case 'startup':
       t.startup = { ...e, at };
       break;
+    case 'decode':
+      t.decode = e;
+      break;
     case 'jump':
       addJump(t, e, at);
       break;
@@ -95,6 +100,7 @@ const waiting = (test: string, page: string, label: string): TestState => ({
   startedAt: null,
   endedAt: null,
   startup: null,
+  decode: null,
   jumps: [],
   stepAt: {},
   reason: null,

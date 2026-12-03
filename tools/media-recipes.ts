@@ -65,7 +65,7 @@ export interface Variant {
 const CLIP_SEC = 300;
 // Keyframes at most 4 s apart (96 frames at 24 fps), and at scene cuts: segments of 1 to 4 s, like most films.
 // VBV rate control can vary with frame thread scheduling. See the issue #22 evidence in docs/decisions.md.
-const X264 = [
+export const X264 = [
   '-c:v',
   'libx264',
   '-preset',
@@ -81,7 +81,7 @@ const X264 = [
   '-x264-params',
   'keyint=96:min-keyint=24:scenecut=40:threads=1',
 ];
-const X265 = [
+export const X265 = [
   '-c:v',
   'libx265',
   '-preset',
@@ -91,13 +91,13 @@ const X265 = [
   '-x265-params',
   'keyint=96:min-keyint=24:log-level=error',
 ];
-const SVTAV1 = ['-c:v', 'libsvtav1', '-preset', '8', '-crf', '35', '-g', '96', '-svtav1-params', 'lp=4'];
-const AAC = ['-c:a', 'aac', '-b:a', '160k'];
-const AC3 = ['-c:a', 'ac3', '-b:a', '192k'];
-const EAC3 = ['-c:a', 'eac3', '-b:a', '224k'];
-const OPUS = ['-c:a', 'libopus', '-b:a', '128k'];
+export const SVTAV1 = ['-c:v', 'libsvtav1', '-preset', '8', '-crf', '35', '-g', '96', '-svtav1-params', 'lp=4'];
+export const AAC = ['-c:a', 'aac', '-b:a', '160k'];
+export const AC3 = ['-c:a', 'ac3', '-b:a', '192k'];
+export const EAC3 = ['-c:a', 'eac3', '-b:a', '224k'];
+export const OPUS = ['-c:a', 'libopus', '-b:a', '128k'];
 const FRAG = ['-movflags', '+frag_keyframe+empty_moov+default_base_moof'];
-const HVC1 = ['-tag:v', 'hvc1'];
+export const HVC1 = ['-tag:v', 'hvc1'];
 
 export const VARIANTS: Variant[] = [
   {

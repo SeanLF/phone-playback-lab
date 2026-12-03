@@ -45,6 +45,19 @@ export const LabEvent = v.variant('type', [
     duration: Ms,
     jumps: v.array(Ms),
   }),
+  // The page, once, after the first 2.5 s of playing: what Safari's decoders have produced, to tell sound
+  // from silence (a picture alone does not say the audio decoded). Bytes and tracks are null where the browser has
+  // no such counter. muted: the video element's own flag (the pages play muted unless ?muted=0).
+  v.object({
+    type: v.literal('decode'),
+    test: Id,
+    arm: Id,
+    audioBytes: v.nullable(v.pipe(v.number(), v.integer(), v.minValue(0))),
+    videoBytes: v.nullable(v.pipe(v.number(), v.integer(), v.minValue(0))),
+    audioTracks: v.nullable(v.pipe(v.number(), v.integer(), v.minValue(0))),
+    muted: v.boolean(),
+    atSec: Ms,
+  }),
   // The page: one jump. ms is to the first picture at the target (null: none), advanceMs to the clock
   // moving past it (null: playback never resumed, so stalled).
   v.object({
@@ -111,6 +124,7 @@ export const LabEvent = v.variant('type', [
 
 export type LabEvent = v.InferOutput<typeof LabEvent>;
 export type StartupEvent = Extract<LabEvent, { type: 'startup' }>;
+export type DecodeEvent = Extract<LabEvent, { type: 'decode' }>;
 export type JumpEvent = Extract<LabEvent, { type: 'jump' }>;
 // As stored and broadcast: stamped with the server's receive time (ISO 8601).
 export type Stored = LabEvent & { at: string; device?: Device };

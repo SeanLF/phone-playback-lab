@@ -249,6 +249,405 @@
       "sha256": "51cd9a4fc8cb164971510d9c5b2b978fda37860e8de2cad9d10decb78cc1c970",
       "why": "Audio only, no container index at all",
       "encode": "-c:a libmp3lame -b:a 192k -write_xing 0"
+    },
+    {
+      "file": "media/fmt-h264-aac.mkv",
+      "sources": [
+        "Tears of Steel, first 60 s"
+      ],
+      "licence": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)",
+      "attribution": [
+        "\"Tears of Steel\" (CC) Blender Foundation | mango.blender.org, CC BY 3.0"
+      ],
+      "changes": "First 60 s only; scaled and letterboxed to 1280×720 at 24 fps, sound downmixed to stereo at 48 kHz, re-encoded",
+      "container": "Matroska",
+      "video": "H.264",
+      "audio": "AAC",
+      "durationSec": 60.021,
+      "size": 16617795,
+      "sha256": "86d22184574111737b474de15ad02a558a408d3eed369f0d83b0b7b44327d3d2",
+      "why": "Format matrix (#15): H.264 with AAC in Matroska, played through the Service Worker",
+      "encode": "-c:v libx264 -preset medium -crf 20 -maxrate 6M -bufsize 12M -profile:v high -x264-params keyint=96:min-keyint=24:scenecut=40:threads=1 -c:a aac -b:a 160k"
+    },
+    {
+      "file": "media/fmt-hevc-aac.mkv",
+      "sources": [
+        "Tears of Steel, first 60 s"
+      ],
+      "licence": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)",
+      "attribution": [
+        "\"Tears of Steel\" (CC) Blender Foundation | mango.blender.org, CC BY 3.0"
+      ],
+      "changes": "First 60 s only; scaled and letterboxed to 1280×720 at 24 fps, sound downmixed to stereo at 48 kHz, re-encoded",
+      "container": "Matroska",
+      "video": "HEVC",
+      "audio": "AAC",
+      "durationSec": 60.021,
+      "size": 9061469,
+      "sha256": "3c3b2a1ae0e810ce7f6aef57325063de9ac1d5c07a3e3f14a591a2ecfe1d25a6",
+      "why": "Format matrix (#15): HEVC with AAC in Matroska, played through the Service Worker",
+      "encode": "-c:v libx265 -preset medium -crf 24 -x265-params keyint=96:min-keyint=24:log-level=error -c:a aac -b:a 160k"
+    },
+    {
+      "file": "media/fmt-av1-aac.mkv",
+      "sources": [
+        "Tears of Steel, first 60 s"
+      ],
+      "licence": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)",
+      "attribution": [
+        "\"Tears of Steel\" (CC) Blender Foundation | mango.blender.org, CC BY 3.0"
+      ],
+      "changes": "First 60 s only; scaled and letterboxed to 1280×720 at 24 fps, sound downmixed to stereo at 48 kHz, re-encoded",
+      "container": "Matroska",
+      "video": "AV1",
+      "audio": "AAC",
+      "durationSec": 60.021,
+      "size": 7576048,
+      "sha256": "852497c771ad0ee2f8856e898143f55b549677ebc1471ae81cb59b5d3e390a2c",
+      "why": "Format matrix (#15): AV1 with AAC in Matroska, played through the Service Worker",
+      "encode": "-c:v libsvtav1 -preset 8 -crf 35 -g 96 -svtav1-params lp=4 -c:a aac -b:a 160k"
+    },
+    {
+      "file": "media/fmt-vp9-aac.mkv",
+      "sources": [
+        "Tears of Steel, first 60 s"
+      ],
+      "licence": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)",
+      "attribution": [
+        "\"Tears of Steel\" (CC) Blender Foundation | mango.blender.org, CC BY 3.0"
+      ],
+      "changes": "First 60 s only; scaled and letterboxed to 1280×720 at 24 fps, sound downmixed to stereo at 48 kHz, re-encoded",
+      "container": "Matroska",
+      "video": "VP9",
+      "audio": "AAC",
+      "durationSec": 60.021,
+      "size": 9025579,
+      "sha256": "f3b47b0da41c9447fc791b5bcb98ce506f89c5817c5ec527111dbc30a8c669b4",
+      "why": "Format matrix (#15): VP9 with AAC in Matroska, played through the Service Worker",
+      "encode": "-c:v libvpx-vp9 -b:v 0 -crf 34 -deadline good -cpu-used 4 -g 96 -c:a aac -b:a 160k"
+    },
+    {
+      "file": "media/fmt-h264-ac3.mkv",
+      "sources": [
+        "Tears of Steel, first 60 s"
+      ],
+      "licence": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)",
+      "attribution": [
+        "\"Tears of Steel\" (CC) Blender Foundation | mango.blender.org, CC BY 3.0"
+      ],
+      "changes": "First 60 s only; scaled and letterboxed to 1280×720 at 24 fps, sound downmixed to stereo at 48 kHz, re-encoded",
+      "container": "Matroska",
+      "video": "H.264",
+      "audio": "AC-3",
+      "durationSec": 60.005,
+      "size": 16850982,
+      "sha256": "23abe2f189a8f383aaa940663ec22566702dd51001982844a96b931d986385f9",
+      "why": "Format matrix (#15): H.264 with AC-3 in Matroska, played through the Service Worker",
+      "encode": "-c:v libx264 -preset medium -crf 20 -maxrate 6M -bufsize 12M -profile:v high -x264-params keyint=96:min-keyint=24:scenecut=40:threads=1 -c:a ac3 -b:a 192k"
+    },
+    {
+      "file": "media/fmt-h264-eac3.mkv",
+      "sources": [
+        "Tears of Steel, first 60 s"
+      ],
+      "licence": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)",
+      "attribution": [
+        "\"Tears of Steel\" (CC) Blender Foundation | mango.blender.org, CC BY 3.0"
+      ],
+      "changes": "First 60 s only; scaled and letterboxed to 1280×720 at 24 fps, sound downmixed to stereo at 48 kHz, re-encoded",
+      "container": "Matroska",
+      "video": "H.264",
+      "audio": "E-AC-3",
+      "durationSec": 60.005,
+      "size": 17091112,
+      "sha256": "30ad8d8cd81392a6b2a8f0ec65b60f1847b9c36ffe66347fb69fa31d882e06aa",
+      "why": "Format matrix (#15): H.264 with E-AC-3 in Matroska, played through the Service Worker",
+      "encode": "-c:v libx264 -preset medium -crf 20 -maxrate 6M -bufsize 12M -profile:v high -x264-params keyint=96:min-keyint=24:scenecut=40:threads=1 -c:a eac3 -b:a 224k"
+    },
+    {
+      "file": "media/fmt-h264-opus.mkv",
+      "sources": [
+        "Tears of Steel, first 60 s"
+      ],
+      "licence": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)",
+      "attribution": [
+        "\"Tears of Steel\" (CC) Blender Foundation | mango.blender.org, CC BY 3.0"
+      ],
+      "changes": "First 60 s only; scaled and letterboxed to 1280×720 at 24 fps, sound downmixed to stereo at 48 kHz, re-encoded",
+      "container": "Matroska",
+      "video": "H.264",
+      "audio": "Opus",
+      "durationSec": 60.008,
+      "size": 16312628,
+      "sha256": "cb56c911bbc22111a3de50d3bc958617767b0b3e7ce08ec3e2cbe504219e424f",
+      "why": "Format matrix (#15): H.264 with Opus in Matroska, played through the Service Worker",
+      "encode": "-c:v libx264 -preset medium -crf 20 -maxrate 6M -bufsize 12M -profile:v high -x264-params keyint=96:min-keyint=24:scenecut=40:threads=1 -c:a libopus -b:a 128k"
+    },
+    {
+      "file": "media/fmt-h264-vorbis.mkv",
+      "sources": [
+        "Tears of Steel, first 60 s"
+      ],
+      "licence": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)",
+      "attribution": [
+        "\"Tears of Steel\" (CC) Blender Foundation | mango.blender.org, CC BY 3.0"
+      ],
+      "changes": "First 60 s only; scaled and letterboxed to 1280×720 at 24 fps, sound downmixed to stereo at 48 kHz, re-encoded",
+      "container": "Matroska",
+      "video": "H.264",
+      "audio": "Vorbis",
+      "durationSec": 60.021,
+      "size": 16703417,
+      "sha256": "4b1a32b1cad9235029c01183398e4fc9d00b3553e778e076072e5d3d51e53251",
+      "why": "Format matrix (#15): H.264 with Vorbis in Matroska, played through the Service Worker",
+      "encode": "-c:v libx264 -preset medium -crf 20 -maxrate 6M -bufsize 12M -profile:v high -x264-params keyint=96:min-keyint=24:scenecut=40:threads=1 -c:a vorbis -strict -2 -b:a 128k"
+    },
+    {
+      "file": "media/fmt-h264-flac.mkv",
+      "sources": [
+        "Tears of Steel, first 60 s"
+      ],
+      "licence": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)",
+      "attribution": [
+        "\"Tears of Steel\" (CC) Blender Foundation | mango.blender.org, CC BY 3.0"
+      ],
+      "changes": "First 60 s only; scaled and letterboxed to 1280×720 at 24 fps, sound downmixed to stereo at 48 kHz, re-encoded",
+      "container": "Matroska",
+      "video": "H.264",
+      "audio": "FLAC",
+      "durationSec": 60.001,
+      "size": 27459389,
+      "sha256": "c12627038d888715d269384586b0eb27152606a8f38c70071b2cce3fb1dc183e",
+      "why": "Format matrix (#15): H.264 with FLAC in Matroska, played through the Service Worker",
+      "encode": "-c:v libx264 -preset medium -crf 20 -maxrate 6M -bufsize 12M -profile:v high -x264-params keyint=96:min-keyint=24:scenecut=40:threads=1 -c:a flac"
+    },
+    {
+      "file": "media/fmt-h264-dts.mkv",
+      "sources": [
+        "Tears of Steel, first 60 s"
+      ],
+      "licence": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)",
+      "attribution": [
+        "\"Tears of Steel\" (CC) Blender Foundation | mango.blender.org, CC BY 3.0"
+      ],
+      "changes": "First 60 s only; scaled and letterboxed to 1280×720 at 24 fps, sound downmixed to stereo at 48 kHz, re-encoded",
+      "container": "Matroska",
+      "video": "H.264",
+      "audio": "DTS",
+      "durationSec": 60,
+      "size": 21196442,
+      "sha256": "e06d97e3c88ccd51b84edb2a41b4dadf9a888fd264f958a2571ec5c21d171053",
+      "why": "Format matrix (#15): H.264 with DTS in Matroska, played through the Service Worker",
+      "encode": "-c:v libx264 -preset medium -crf 20 -maxrate 6M -bufsize 12M -profile:v high -x264-params keyint=96:min-keyint=24:scenecut=40:threads=1 -c:a dca -strict -2 -b:a 768k"
+    },
+    {
+      "file": "media/fmt-h264-truehd.mkv",
+      "sources": [
+        "Tears of Steel, first 60 s"
+      ],
+      "licence": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)",
+      "attribution": [
+        "\"Tears of Steel\" (CC) Blender Foundation | mango.blender.org, CC BY 3.0"
+      ],
+      "changes": "First 60 s only; scaled and letterboxed to 1280×720 at 24 fps, sound downmixed to stereo at 48 kHz, re-encoded",
+      "container": "Matroska",
+      "video": "H.264",
+      "audio": "TrueHD",
+      "durationSec": 60,
+      "size": 28433791,
+      "sha256": "289e240a583a5b2cb59fb8ca347c8ff12de47556c18287f9c2ac6f549ed69736",
+      "why": "Format matrix (#15): H.264 with TrueHD in Matroska, played through the Service Worker",
+      "encode": "-c:v libx264 -preset medium -crf 20 -maxrate 6M -bufsize 12M -profile:v high -x264-params keyint=96:min-keyint=24:scenecut=40:threads=1 -c:a truehd -strict -2"
+    },
+    {
+      "file": "media/fmt-h264-aac.mp4",
+      "sources": [
+        "Tears of Steel, first 60 s"
+      ],
+      "licence": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)",
+      "attribution": [
+        "\"Tears of Steel\" (CC) Blender Foundation | mango.blender.org, CC BY 3.0"
+      ],
+      "changes": "First 60 s only; scaled and letterboxed to 1280×720 at 24 fps, sound downmixed to stereo at 48 kHz, re-encoded",
+      "container": "MP4, index first (faststart)",
+      "video": "H.264",
+      "audio": "AAC",
+      "durationSec": 60,
+      "size": 16629372,
+      "sha256": "eaeb40aeedf71e1aa9d2c35dc9a3f89796d351bb4c21c6031a61cec4dccadddc",
+      "why": "Format matrix (#15): H.264 with AAC in MP4, played as it is",
+      "encode": "-c:v libx264 -preset medium -crf 20 -maxrate 6M -bufsize 12M -profile:v high -x264-params keyint=96:min-keyint=24:scenecut=40:threads=1 -c:a aac -b:a 160k -movflags +faststart"
+    },
+    {
+      "file": "media/fmt-hevc-aac.mp4",
+      "sources": [
+        "Tears of Steel, first 60 s"
+      ],
+      "licence": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)",
+      "attribution": [
+        "\"Tears of Steel\" (CC) Blender Foundation | mango.blender.org, CC BY 3.0"
+      ],
+      "changes": "First 60 s only; scaled and letterboxed to 1280×720 at 24 fps, sound downmixed to stereo at 48 kHz, re-encoded",
+      "container": "MP4, index first (faststart)",
+      "video": "HEVC",
+      "audio": "AAC",
+      "durationSec": 60,
+      "size": 9074035,
+      "sha256": "995c7b62c7aca252ae889366eb1390f3cf49cf3e62ba033cf9b545efb0ddd658",
+      "why": "Format matrix (#15): HEVC with AAC in MP4, played as it is",
+      "encode": "-c:v libx265 -preset medium -crf 24 -x265-params keyint=96:min-keyint=24:log-level=error -tag:v hvc1 -c:a aac -b:a 160k -movflags +faststart"
+    },
+    {
+      "file": "media/fmt-av1-aac.mp4",
+      "sources": [
+        "Tears of Steel, first 60 s"
+      ],
+      "licence": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)",
+      "attribution": [
+        "\"Tears of Steel\" (CC) Blender Foundation | mango.blender.org, CC BY 3.0"
+      ],
+      "changes": "First 60 s only; scaled and letterboxed to 1280×720 at 24 fps, sound downmixed to stereo at 48 kHz, re-encoded",
+      "container": "MP4, index first (faststart)",
+      "video": "AV1",
+      "audio": "AAC",
+      "durationSec": 60,
+      "size": 7578813,
+      "sha256": "e8f66a18deb6025601b3084e8cbb2a28d5ae4c4e26c0ffa6cd1c11784ef5b346",
+      "why": "Format matrix (#15): AV1 with AAC in MP4, played as it is",
+      "encode": "-c:v libsvtav1 -preset 8 -crf 35 -g 96 -svtav1-params lp=4 -c:a aac -b:a 160k -movflags +faststart"
+    },
+    {
+      "file": "media/fmt-vp9-aac.mp4",
+      "sources": [
+        "Tears of Steel, first 60 s"
+      ],
+      "licence": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)",
+      "attribution": [
+        "\"Tears of Steel\" (CC) Blender Foundation | mango.blender.org, CC BY 3.0"
+      ],
+      "changes": "First 60 s only; scaled and letterboxed to 1280×720 at 24 fps, sound downmixed to stereo at 48 kHz, re-encoded",
+      "container": "MP4, index first (faststart)",
+      "video": "VP9",
+      "audio": "AAC",
+      "durationSec": 60,
+      "size": 9026270,
+      "sha256": "67e947451df5d6fc125fbfc054794e9c662deed40c00e84012b2b41ecfeccd51",
+      "why": "Format matrix (#15): VP9 with AAC in MP4, played as it is",
+      "encode": "-c:v libvpx-vp9 -b:v 0 -crf 34 -deadline good -cpu-used 4 -g 96 -c:a aac -b:a 160k -movflags +faststart"
+    },
+    {
+      "file": "media/fmt-h264-ac3.mp4",
+      "sources": [
+        "Tears of Steel, first 60 s"
+      ],
+      "licence": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)",
+      "attribution": [
+        "\"Tears of Steel\" (CC) Blender Foundation | mango.blender.org, CC BY 3.0"
+      ],
+      "changes": "First 60 s only; scaled and letterboxed to 1280×720 at 24 fps, sound downmixed to stereo at 48 kHz, re-encoded",
+      "container": "MP4, index first (faststart)",
+      "video": "H.264",
+      "audio": "AC-3",
+      "durationSec": 60,
+      "size": 16866569,
+      "sha256": "5d8a97a4d41292fde600c071c9458e4cf3d06c4962fdca54243245a3070363dd",
+      "why": "Format matrix (#15): H.264 with AC-3 in MP4, played as it is",
+      "encode": "-c:v libx264 -preset medium -crf 20 -maxrate 6M -bufsize 12M -profile:v high -x264-params keyint=96:min-keyint=24:scenecut=40:threads=1 -c:a ac3 -b:a 192k -movflags +faststart"
+    },
+    {
+      "file": "media/fmt-h264-eac3.mp4",
+      "sources": [
+        "Tears of Steel, first 60 s"
+      ],
+      "licence": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)",
+      "attribution": [
+        "\"Tears of Steel\" (CC) Blender Foundation | mango.blender.org, CC BY 3.0"
+      ],
+      "changes": "First 60 s only; scaled and letterboxed to 1280×720 at 24 fps, sound downmixed to stereo at 48 kHz, re-encoded",
+      "container": "MP4, index first (faststart)",
+      "video": "H.264",
+      "audio": "E-AC-3",
+      "durationSec": 60,
+      "size": 17106699,
+      "sha256": "496d2ffac939ee631350f0ab27cfc688f9f799542363a19a0211648ef14f1906",
+      "why": "Format matrix (#15): H.264 with E-AC-3 in MP4, played as it is",
+      "encode": "-c:v libx264 -preset medium -crf 20 -maxrate 6M -bufsize 12M -profile:v high -x264-params keyint=96:min-keyint=24:scenecut=40:threads=1 -c:a eac3 -b:a 224k -movflags +faststart"
+    },
+    {
+      "file": "media/fmt-h264-opus.mp4",
+      "sources": [
+        "Tears of Steel, first 60 s"
+      ],
+      "licence": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)",
+      "attribution": [
+        "\"Tears of Steel\" (CC) Blender Foundation | mango.blender.org, CC BY 3.0"
+      ],
+      "changes": "First 60 s only; scaled and letterboxed to 1280×720 at 24 fps, sound downmixed to stereo at 48 kHz, re-encoded",
+      "container": "MP4, index first (faststart)",
+      "video": "H.264",
+      "audio": "Opus",
+      "durationSec": 60,
+      "size": 16324854,
+      "sha256": "01fd43d2de4fa2aa13f30004d2144fcdbf72fe4de92ed2f51a87089489b0fc7e",
+      "why": "Format matrix (#15): H.264 with Opus in MP4, played as it is",
+      "encode": "-c:v libx264 -preset medium -crf 20 -maxrate 6M -bufsize 12M -profile:v high -x264-params keyint=96:min-keyint=24:scenecut=40:threads=1 -c:a libopus -b:a 128k -movflags +faststart"
+    },
+    {
+      "file": "media/fmt-h264-flac.mp4",
+      "sources": [
+        "Tears of Steel, first 60 s"
+      ],
+      "licence": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)",
+      "attribution": [
+        "\"Tears of Steel\" (CC) Blender Foundation | mango.blender.org, CC BY 3.0"
+      ],
+      "changes": "First 60 s only; scaled and letterboxed to 1280×720 at 24 fps, sound downmixed to stereo at 48 kHz, re-encoded",
+      "container": "MP4, index first (faststart)",
+      "video": "H.264",
+      "audio": "FLAC",
+      "durationSec": 60,
+      "size": 27483908,
+      "sha256": "cffc6315d2f34ba7ee46d2a5bb77fdb2ba5d585d0d2059de47db4436e0c12b59",
+      "why": "Format matrix (#15): H.264 with FLAC in MP4, played as it is",
+      "encode": "-c:v libx264 -preset medium -crf 20 -maxrate 6M -bufsize 12M -profile:v high -x264-params keyint=96:min-keyint=24:scenecut=40:threads=1 -c:a flac -movflags +faststart"
+    },
+    {
+      "file": "media/fmt-h264-dts.mp4",
+      "sources": [
+        "Tears of Steel, first 60 s"
+      ],
+      "licence": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)",
+      "attribution": [
+        "\"Tears of Steel\" (CC) Blender Foundation | mango.blender.org, CC BY 3.0"
+      ],
+      "changes": "First 60 s only; scaled and letterboxed to 1280×720 at 24 fps, sound downmixed to stereo at 48 kHz, re-encoded",
+      "container": "MP4, index first (faststart)",
+      "video": "H.264",
+      "audio": "DTS",
+      "durationSec": 60,
+      "size": 21178634,
+      "sha256": "ef50439d108be62e1d7acc131c34184c9978b751b1eafa030389ccaa1be7b265",
+      "why": "Format matrix (#15): H.264 with DTS in MP4, played as it is",
+      "encode": "-c:v libx264 -preset medium -crf 20 -maxrate 6M -bufsize 12M -profile:v high -x264-params keyint=96:min-keyint=24:scenecut=40:threads=1 -c:a dca -strict -2 -b:a 768k -movflags +faststart"
+    },
+    {
+      "file": "media/fmt-h264-truehd.mp4",
+      "sources": [
+        "Tears of Steel, first 60 s"
+      ],
+      "licence": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)",
+      "attribution": [
+        "\"Tears of Steel\" (CC) Blender Foundation | mango.blender.org, CC BY 3.0"
+      ],
+      "changes": "First 60 s only; scaled and letterboxed to 1280×720 at 24 fps, sound downmixed to stereo at 48 kHz, re-encoded",
+      "container": "MP4, index first (faststart)",
+      "video": "H.264",
+      "audio": "TrueHD",
+      "durationSec": 60,
+      "size": 28254866,
+      "sha256": "f862637c3ce961b19a933f3056e682e72c7e0986029ab516722434a052a6a45c",
+      "why": "Format matrix (#15): H.264 with TrueHD in MP4, played as it is",
+      "encode": "-c:v libx264 -preset medium -crf 20 -maxrate 6M -bufsize 12M -profile:v high -x264-params keyint=96:min-keyint=24:scenecut=40:threads=1 -c:a truehd -strict -2 -movflags +faststart"
     }
   ]
 }

@@ -25,7 +25,10 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { parseArgs } from 'node:util';
 import { DEFAULT_SRC } from '../ui/test-media.ts';
-import { SOURCES, type Source, VARIANTS, type Variant } from './media-recipes.ts';
+import { FORMAT_VARIANTS } from './media-formats.ts';
+import { VARIANTS as BASE_VARIANTS, SOURCES, type Source, type Variant } from './media-recipes.ts';
+
+const VARIANTS = [...BASE_VARIANTS, ...FORMAT_VARIANTS];
 
 const { values: opt } = parseArgs({
   options: { force: { type: 'boolean' }, check: { type: 'boolean' }, only: { type: 'string' } },

@@ -111,6 +111,7 @@ export default defineConfig([
   // ui/sws.ts alone, for the remote to import and run without an iframe (ui/slots.ts): a build of its own, so
   // each import of it gets a fresh copy of every module, as a page in an iframe does.
   page({ test: 'ui/sws.ts' }, 'www/sws'),
+  page({ page: 'ui/direct.ts' }, 'www/direct'),
   page({ page: 'ui/swhold.ts' }, 'www/swhold'),
   page({ compare: 'ui/compare.ts' }, 'www/compare'),
   page({ run: 'ui/run.ts' }, 'www/run'),

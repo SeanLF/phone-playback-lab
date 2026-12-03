@@ -5,7 +5,8 @@
 // Timing measure ("startup", "jump N"), so Web Inspector's timeline shows them.
 
 import { changed, compare, describe, snapshot } from './canvas-detector.ts';
-import type { JumpEvent, StartupEvent } from './events.ts';
+import { decodeOnce } from './decode-sample.ts';
+import type { DecodeEvent, JumpEvent, StartupEvent } from './events.ts';
 import type { Chain } from './frame-chain.ts';
 import { noTiming, type Stamps, userTiming } from './stamps.ts';
 import { jumpTargets } from './test-media.ts';
@@ -13,6 +14,7 @@ import { jumpTargets } from './test-media.ts';
 export interface Reporter {
   start(e: Omit<StartupEvent, 'test'>): void;
   seek(e: Omit<JumpEvent, 'test'>): void;
+  decode(e: Omit<DecodeEvent, 'test'>): void;
 }
 export interface MeasureOptions {
   arm: string;
@@ -230,8 +232,11 @@ async function runTest(
   const firstFrameMs = timing('startup', startT0, await firstFrame(v), stamps);
   const jumps = jumpTargets(v.duration, seeks);
   report.start({ type: 'startup', arm, firstFrameMs, clock, duration: v.duration || 0, jumps });
+  // Once, after the first 2.5 s of play (the pause before the first jump): did the sound decode? (#15)
+  const sampler = decodeOnce(v, (e) => report.decode({ ...e, arm }));
   for (const [i, target] of jumps.entries()) {
     await sleep(2500);
+    sampler.take();
     // Jumps are measured from playback, so a paused player is restarted first (and that is reported).
     const wasPaused = v.paused;
     if (wasPaused) {
@@ -259,6 +264,7 @@ async function runTest(
     });
     if (tryNudge && pictureAt === null) await nudge(v, i, log);
   }
+  await sampler.takeIfMissed(2500); // no jumps (a file that never started, or none asked for)
   // Measured: stop playing, so a finished test doesn't keep streaming.
   v.pause();
 }
