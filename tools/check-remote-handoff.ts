@@ -1,0 +1,118 @@
+// Hold the second test's script after the first test is on screen. Sample what the shell actually
+// paints before either the next iframe or the frameless module can mount its video.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { Browser, Page, Route } from 'playwright';
+import { PNG } from 'pngjs';
+
+const origin = 'http://handoff.test';
+const testPage = '/sws/index.html';
+const init = `
+  Object.defineProperty(navigator, 'serviceWorker', { value: { register: () => new Promise(() => {}) } });
+  Object.defineProperty(navigator, 'wakeLock', { value: {
+    request: async () => Object.assign(new EventTarget(), { released: false })
+  } });
+  window.EventSource = class extends EventTarget {
+    constructor(url) {
+      super();
+      if (url.startsWith('/ctl/')) globalThis.control = this;
+      queueMicrotask(() => this.dispatchEvent(new Event('open')));
+    }
+  };
+`;
+
+function fulfill(route: Route, path: string, query: string): Promise<void> {
+  if (path === '/sws/remote.html') path = '/remote.html';
+  const contentType = { html: 'text/html', css: 'text/css', js: 'text/javascript' }[path.split('.').at(-1) ?? ''];
+  if (
+    !contentType ||
+    !['/remote.html', '/idle.html', '/lab.css', '/remote.js', testPage, '/sws/page.js', '/sws/test.js'].includes(path)
+  )
+    return route.fulfill({ status: 204 });
+  const source = readFileSync(`www${path}`, 'utf8');
+  const body =
+    path === testPage && query === '?r=next' ? source.replace('src="page.js"', 'src="page.js?next"') : source;
+  return route.fulfill({ contentType, body });
+}
+
+const go = (page: Page, url: string) =>
+  page.evaluate(`globalThis.control.dispatchEvent(new MessageEvent('message', {
+    data: JSON.stringify({ go: ${JSON.stringify(url)} }),
+  }))`);
+
+type Box = { x: number; y: number; width: number; height: number };
+
+function hold() {
+  let release = () => {};
+  const ready = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { ready, release };
+}
+
+async function paintedBox(page: Page, box: Box, shot: string): Promise<void> {
+  const png = PNG.sync.read(await page.screenshot({ path: shot, scale: 'css' }));
+  const rgb = (x: number, y: number) => {
+    const offset = (Math.round(y) * png.width + Math.round(x)) * 4;
+    return png.data.subarray(offset, offset + 3).join(',');
+  };
+  for (const x of [box.x + 2, box.x + box.width - 3]) {
+    for (const y of [box.y + 12, box.y + box.height - 12]) {
+      assert.equal(rgb(x, y), '0,0,0', `${shot}: the video box is missing at ${x},${y}`);
+    }
+  }
+  assert.notEqual(rgb(box.x + box.width / 2, box.y - 2), '0,0,0', `${shot}: black above the box`);
+  assert.notEqual(rgb(box.x + box.width / 2, box.y + box.height + 2), '0,0,0', `${shot}: black below the box`);
+}
+
+export async function checkRemoteHandoff(browser: Browser, output: string): Promise<void> {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme });
+    const framed = hold();
+    const frameless = hold();
+    try {
+      await page.addInitScript(init);
+      await page.route(`${origin}/**`, async (route) => {
+        const { pathname, search } = new URL(route.request().url());
+        if (pathname === '/sws/page.js' && search === '?next') await framed.ready;
+        if (pathname === '/sws/test.js') await frameless.ready;
+        await fulfill(route, pathname, search);
+      });
+      await page.goto(`${origin}/sws/remote.html`);
+      await page.locator('#bar').waitFor();
+      const frame = page.frameLocator('#f');
+      await go(page, `${testPage}?r=first`);
+      const video = frame.locator('video');
+      await video.waitFor();
+      const box = await video.boundingBox();
+      assert(box);
+
+      const nextFramed = page.waitForRequest(`${origin}/sws/page.js?next`);
+      await go(page, `${testPage}?r=next`);
+      await nextFramed;
+      assert.equal(await video.count(), 0);
+      await paintedBox(page, box, join(output, `framed-pending-${colorScheme}.png`));
+      framed.release();
+      await video.waitFor();
+      await page.locator('.frame-slot[data-pending]').waitFor({ state: 'detached' });
+      assert.deepEqual(await video.boundingBox(), box);
+
+      const nextFrameless = page.waitForRequest(`${origin}/sws/test.js?mount=1`);
+      await go(page, `${testPage}?r=last&frame=0`);
+      await nextFrameless;
+      assert.equal(await page.locator('#solo video').count(), 0);
+      await paintedBox(page, box, join(output, `frameless-pending-${colorScheme}.png`));
+      frameless.release();
+      const soloVideo = page.locator('#solo video');
+      await soloVideo.waitFor();
+      assert.deepEqual(await soloVideo.boundingBox(), box);
+      assert.equal(await page.locator('#solo p[role="status"]').textContent(), 'Loading');
+      assert(await page.locator('#bar').isVisible());
+    } finally {
+      framed.release();
+      frameless.release();
+      await page.close();
+    }
+  }
+}

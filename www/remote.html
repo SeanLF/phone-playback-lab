@@ -17,8 +17,14 @@
   /* A test without an iframe (ui/remote.ts): padded as a test page's body is (lab.css) */
   #solo { position: fixed; inset: 0; overflow: auto; background: var(--bg);
     padding: calc(env(safe-area-inset-top, 0px) + 40px) 12px calc(env(safe-area-inset-bottom, 0px) + 16px); }
-  iframe { flex: 1 1 0; min-height: 0; width: 100%; border: 0; background: var(--bg); }
-  iframe + iframe { border-top: 1px solid var(--sep); }
+  .frame-slot { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; }
+  .frame-slot + .frame-slot { border-top: 1px solid var(--sep); }
+  iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--bg); }
+  /* The same black box as the test video, while a frame navigates or a module loads. */
+  .frame-slot[data-pending]::after, #solo > main:empty::before {
+    content: ""; display: block; aspect-ratio: 16 / 9; border-radius: 8px; background: var(--video-bg);
+  }
+  .frame-slot[data-pending]::after { position: absolute; top: 40px; inset-inline: 12px; pointer-events: none; }
   .pill {
     position: fixed; z-index: 2; top: calc(env(safe-area-inset-top, 0px) + 4px); left: 50%; transform: translateX(-50%);
     max-width: calc(100% - 24px); display: flex; align-items: center; gap: 7px; padding: 5px 12px;
@@ -64,5 +70,5 @@
 </div>
 <div id="bar" class="pill" role="status"><i id="dot"></i><svg id="ring" viewBox="0 0 16 16" aria-hidden="true"><circle class="track" cx="8" cy="8" r="6.5"/><circle class="fill" cx="8" cy="8" r="6.5" pathLength="100"/></svg><span id="msg"></span></div>
 <div id="solo" hidden></div>
-<div id="frames"><iframe id="f" src="/idle.html" title="Lab" allow="autoplay; fullscreen; picture-in-picture"></iframe></div>
+<div id="frames"><div class="frame-slot"><iframe id="f" src="/idle.html" title="Lab" allow="autoplay; fullscreen; picture-in-picture"></iframe></div></div>
 <script type="module" src="/remote.js"></script>

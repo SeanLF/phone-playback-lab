@@ -2,6 +2,7 @@
 :root {
   color-scheme: light dark;
   --bg: #f2f2f7;
+  --video-bg: #000;
   --fg: #1d1d1f;
   --muted: #6b6b70;
   --card: #fafafc;
@@ -32,7 +33,7 @@ body {
   /* the remote page's status bar overlays the top ~30px */
   padding: calc(env(safe-area-inset-top, 0px) + 40px) 12px calc(env(safe-area-inset-bottom, 0px) + 16px);
 }
-video { width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 8px; display: block; }
+video { width: 100%; aspect-ratio: 16 / 9; background: var(--video-bg); border-radius: 8px; display: block; }
 /* Controls shared by lab pages */
 .btn {
   appearance: none; border: 0; border-radius: 12px; min-height: 50px; padding: 0 22px;
@@ -46,9 +47,6 @@ h1 { font-size: 22px; line-height: 1.2; margin: 0 0 6px; }
 .lead { color: var(--muted); margin: 0 0 16px; }
 
 
-/* Visually hidden, still read by screen readers */
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-
 /* Section label above a grouped list (iOS inset-grouped style) */
 h2 { font: 400 13px/1.3 -apple-system, system-ui, sans-serif; color: var(--muted); margin: 22px 16px 6px; }
 
@@ -58,7 +56,6 @@ h2 { font: 400 13px/1.3 -apple-system, system-ui, sans-serif; color: var(--muted
 .results th { font-weight: 400; text-align: left; }
 .results td { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .results tr + tr > * { border-top: 0.5px solid var(--sep); }
-.results .note { display: block; margin-top: 2px; font-size: 13px; color: var(--bad); font-weight: 400; }
 .results td.bad { color: var(--bad); }
 
 /* Raw log, collapsed by default */
@@ -72,58 +69,22 @@ summary { color: var(--muted); font-size: 13px; padding: 6px 16px; cursor: point
 .log > li { padding-left: 1.4em; text-indent: -1.4em; }
 .log > li + li { margin-top: 3px; }
 
-/* Headline figures */
-.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 16px 0; }
-.tiles > div { background: var(--card); border-radius: 12px; padding: 10px 12px; min-width: 0; }
-.tiles dt { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tiles dd { margin: 2px 0 0; font-size: clamp(14px, 4.4vw, 22px); line-height: 28px; font-weight: 600;
-  font-variant-numeric: tabular-nums; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* "No frame seen" is wider than a phone's tile: it wraps to two lines inside the same 28px box. */
-.tiles dd.bad { color: var(--bad); font-size: 13px; line-height: 14px; height: 28px; white-space: normal;
-  display: flex; align-items: center; }
-
 /* Loading placeholders: a grey shape that breathes (opacity only, so it runs off the main thread) */
 .sk { display: inline-block; width: 64px; height: 0.9em; border-radius: 6px; background: var(--seg); vertical-align: -0.1em;
   animation: breathe 1.4s ease-in-out infinite alternate; }
 @keyframes breathe { from { opacity: 1; } to { opacity: 0.45; } }
 
-/* Where a test page stands (ui/report.ts): running, done or failed */
-.state { display: flex; align-items: baseline; gap: 8px; margin: 14px 4px 0; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.state::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); translate: 0 -1px; }
-.state.failed { color: var(--bad); font-weight: 500; overflow-wrap: anywhere; }
-.state.failed::before { background: var(--bad); }
+/* The test's only status line. */
+.state { margin: 8px 0 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.state.failed { color: var(--bad); }
 
-/* The note and bar sit below the value, so they can use the whole row's width. */
-/* Wide enough for the longest value, "No frame seen" (104px at 15px semibold), plus its padding. */
-.steps { --value-width: 9rem; table-layout: fixed; }
-.steps caption { caption-side: bottom; text-align: right; padding: 6px 16px 0; font-size: 12px; color: var(--muted); }
-.steps .step-value { width: var(--value-width); }
-.steps th, .steps td { vertical-align: top; }
-.steps td { overflow: hidden; text-overflow: ellipsis; }
-.steps .step-name, .steps .note { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.steps .note { width: calc(100% + var(--value-width)); height: 1.4em; }
-.steps .waiting, .steps .unmeasured td { color: var(--muted); }
-.steps .unmeasured td { font-weight: 400; }
-.steps .measuring .note, .steps .elapsed { color: var(--accent); }
-
-/* A fixed track, with a marked end for values that exceed the scale. A row without a result shows the
-   track alone, so no placeholder reads as a value; the measuring row's track breathes. */
-.steps .track, .steps .bar { display: block; height: 4px; border-radius: 2px; overflow: hidden; }
-.steps .track { width: calc(100% + var(--value-width)); margin-top: 5px; background: var(--seg); }
-.steps .bar { position: relative; width: var(--w); background: var(--accent); }
-.steps .bar[data-capped]::after { content: ""; position: absolute; inset: 0 0 0 auto; width: 6px;
-  border-left: 2px solid var(--card); background: var(--fg); }
-.steps tr:not(.made) .bar { visibility: hidden; }
-@media (prefers-reduced-motion: no-preference) {
-  .steps .measuring .track { animation: breathe 1.4s ease-in-out infinite alternate; }
-}
 @media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
 
 /* Player status over the video (ui/player-status.ts): iOS activity indicator on a dark material chip */
 .player { position: relative; }
 /* A test's player once released (ui/sws.ts): a blank box of the same size, not an emptied player. */
-.player.released { background: var(--seg); border-radius: 8px; }
-.player.released > * { visibility: hidden; }
+.player.released { background: var(--video-bg); border-radius: 8px; }
+.player.released > video { visibility: hidden; }
 .player-status {
   position: absolute; left: 50%; top: 50%; translate: -50% -50%; pointer-events: none;
   display: grid; grid-auto-flow: column; align-items: center; gap: 8px; max-width: calc(100% - 32px);

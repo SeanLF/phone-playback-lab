@@ -1,5 +1,5 @@
 // A test page's end (#39): after its last report the page blanks the player's box, then frees the video, so
-// the emptied player (00:00 / 00:00, "Loading …") never shows. Runs the Service Worker test page as built
+// the emptied player (00:00 / 00:00) never shows. Runs the Service Worker test page as built
 // (ui/sws-page.ts) with two stand-ins, since CI has no media: measure() reports a first picture and no jumps
 // once the check calls endTest(), and navigator.serviceWorker answers at once. The page's own code does
 // everything else: the report, the player status, the release.
@@ -43,12 +43,15 @@ export async function releaseFiles(origin: string): Promise<Record<string, { con
   }
 }
 
-// Ends a test and checks its player: blanked (.released), its status chip hidden, its box the same size.
+// Ends a test and checks its player: video hidden, the same black box in the same place.
 export async function checkRelease(page: Page, url: string, shot: string): Promise<string[]> {
   await page.addInitScript(SERVICE_WORKER);
   await page.goto(url);
   await page.waitForFunction('typeof globalThis.endTest === "function"');
   const before = await page.locator('.player').boundingBox();
+  const black = await page.evaluate<string>(
+    "getComputedStyle(document.querySelector('.player video')).backgroundColor",
+  );
   await page.evaluate('endTest()');
   const released = await page
     .locator('.player.released')
@@ -57,10 +60,12 @@ export async function checkRelease(page: Page, url: string, shot: string): Promi
     .catch(() => false);
   await page.screenshot({ path: `${shot}.png`, fullPage: true });
   const after = await page.locator('.player').boundingBox();
-  const chip = await page.evaluate("getComputedStyle(document.querySelector('.player-status')).visibility");
+  const hidden = await page.evaluate<string>("getComputedStyle(document.querySelector('.player video')).visibility");
+  const background = await page.evaluate<string>("getComputedStyle(document.querySelector('.player')).backgroundColor");
   return [
     ...(released ? [] : [`${shot}: the player wasn't blanked when the test ended`]),
-    ...(chip === 'hidden' ? [] : [`${shot}: the player's status chip shows after the test ended`]),
+    ...(hidden === 'hidden' ? [] : [`${shot}: the freed video is visible`]),
+    ...(background === black && black === 'rgb(0, 0, 0)' ? [] : [`${shot}: the blanked box isn't the video's black`]),
     ...(JSON.stringify(before) === JSON.stringify(after) ? [] : [`${shot}: the player's box changed size`]),
   ];
 }

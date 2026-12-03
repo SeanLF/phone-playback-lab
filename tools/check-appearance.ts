@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { type Browser, chromium, type Page, webkit } from 'playwright';
 import { PNG } from 'pngjs';
-import { checkReportLayout } from './check-report-layout.ts';
+import { checkRemoteHandoff } from './check-remote-handoff.ts';
+import { checkTestPage } from './check-test-page.ts';
 
 const port = Number(process.env['LAB_PORT'] || 47699);
 const ctlPort = Number(process.env['LAB_CTL_PORT'] || 47700);
@@ -241,7 +242,8 @@ try {
       await checkReload(browser, viewport, 'light', viewport.width === 390 ? 'state' : 'frame');
     }
     await checkStuckFrame(browser);
-    errors.push(...(await checkReportLayout(browser, join(output, 'report-layout'))));
+    await checkTestPage(browser, join(output, 'test-page'));
+    await checkRemoteHandoff(browser, join(output, 'handoff'));
   } finally {
     await browser.close();
   }

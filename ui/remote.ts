@@ -50,13 +50,24 @@ function firstConnection(source: EventSource): Promise<void> {
 // The frames on screen, by slot; slot 0 is always #f. Frames past a layout's size are removed, which
 // unloads their pages and stops their video.
 const frames: HTMLIFrameElement[] = [frame];
+function watchFrame(f: HTMLIFrameElement): void {
+  f.addEventListener('load', () => {
+    // An about:blank or earlier document's load must not uncover the pending test.
+    if (f.contentDocument?.URL === f.src) f.parentElement?.removeAttribute('data-pending');
+  });
+}
+watchFrame(frame);
 function layout(of: number): void {
-  for (const f of frames.splice(of)) f.remove();
+  for (const f of frames.splice(of)) f.parentElement?.remove();
   while (frames.length < of) {
     const f = frame.cloneNode(false) as HTMLIFrameElement;
     f.removeAttribute('id');
     f.removeAttribute('src');
-    frame.parentElement?.append(f);
+    const slot = document.createElement('div');
+    slot.className = 'frame-slot';
+    slot.append(f);
+    watchFrame(f);
+    framesBox.append(slot);
     frames.push(f);
   }
 }
@@ -153,6 +164,7 @@ function unmount(): void {
 // Runs a test page's module here: the frames are emptied (their pages unload, their video stops) and hidden.
 async function frameless(page: URL, module: string): Promise<void> {
   layout(1);
+  frame.parentElement?.removeAttribute('data-pending');
   frame.src = 'about:blank';
   framesBox.hidden = true;
   solo.hidden = false;
@@ -205,7 +217,10 @@ control.addEventListener('message', (e: MessageEvent<string>) => {
   }
   layout(at.of);
   const target = frames[at.slot];
-  if (target) target.src = page.href;
+  if (target) {
+    target.parentElement?.toggleAttribute('data-pending', page.pathname !== '/idle.html');
+    target.src = page.href;
+  }
   beacon(at.of > 1 ? `go ${go} slot ${at.slot + 1} of ${at.of}` : `go ${go}`);
 });
 // The Mac pings every few seconds; a phone that doesn't answer is not connected (server/phones.ts).

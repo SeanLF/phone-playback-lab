@@ -8,10 +8,9 @@
 import { armLabel, swsArm } from './arms.ts';
 import { measure } from './measure.ts';
 import { traceMedia } from './media-trace.ts';
-import { attachPlayerStatus } from './player-status.ts';
 import { releaseVideo } from './release-video.ts';
 import { createReport } from './report.ts';
-import { askedJumps, DEFAULT_JUMPS, DEFAULT_SRC } from './test-media.ts';
+import { askedJumps, DEFAULT_SRC } from './test-media.ts';
 
 export interface TestRun {
   // The page's title, naming its variant.
@@ -47,26 +46,27 @@ export function run(main: HTMLElement, q: URLSearchParams, frameless = false): T
   const title = `Prototype: ${armLabel(variant)}`;
   const arm = q.get('arm') ?? variant;
 
-  const h1 = Object.assign(document.createElement('h1'), { className: 'sr', textContent: title });
+  const player = document.createElement('div');
+  player.className = 'player';
   const v = document.createElement('video');
   const attributes = { 'aria-label': 'Test video', muted: '', playsinline: '', controls: '' };
   for (const [k, value] of Object.entries(attributes)) v.setAttribute(k, value);
   v.muted = true;
-  main.append(h1, v);
+  player.append(v);
+  main.append(player);
 
   const seeks = askedJumps(q);
-  const report = createReport(seeks ?? DEFAULT_JUMPS, q.get('r') ?? '', main);
+  const report = createReport(q.get('r') ?? '', main);
   const { log } = report;
-  const status = attachPlayerStatus(v);
   traceMedia(v, log);
   // ?keep=1 leaves the player alive after the test, as before #29's fix, to compare. Otherwise its box is
-  // blanked first (same size), so the emptied player's 00:00 and its status chip never show; this runs
+  // blanked first (same size), so the emptied player's 00:00 never shows; this runs
   // after the test's last report, so it can't change what was measured.
   const release =
     q.get('keep') === '1'
       ? () => {}
       : () => {
-          v.parentElement?.classList.add('released');
+          player.classList.add('released');
           releaseVideo(v);
         };
   // measure() can't be cancelled, and a stopped test's would go on marking jumps in the remote's document
@@ -103,7 +103,6 @@ export function run(main: HTMLElement, q: URLSearchParams, frameless = false): T
       });
       report.done();
     } catch (e) {
-      status.fail(String(e));
       report.fail(String(e));
     } finally {
       release();

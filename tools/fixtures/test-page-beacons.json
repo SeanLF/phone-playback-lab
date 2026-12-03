@@ -1,0 +1,265 @@
+{
+  "done": [
+    ["/events", "{\"type\":\"test-build\",\"test\":\"t6-62d4c9\",\"build\":\"report-replay\"}"],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media play +37ms time=0.00 ready=0\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media waiting +37ms time=0.00 ready=0\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media loadstart +40ms time=0.00 ready=0\"}"
+    ],
+    ["/events", "{\"type\":\"step-start\",\"test\":\"t6-62d4c9\",\"step\":\"load\",\"agoMs\":2}"],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media resize +311ms time=0.00 ready=1\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media loadedmetadata +311ms time=0.00 ready=1\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media resize +381ms time=0.00 ready=1\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media loadeddata +461ms time=0.00 ready=2\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media canplay +464ms time=0.00 ready=3\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media playing +464ms time=0.00 ready=3\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media canplaythrough +467ms time=0.00 ready=4\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"startup\",\"test\":\"t6-62d4c9\",\"arm\":\"sws2\",\"firstFrameMs\":426,\"clock\":\"presented\",\"duration\":2218.667,\"jumps\":[777,1553,444,1997,1220]}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media canplay +500ms time=0.00 ready=3\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media waiting +499ms time=0.00 ready=2\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media playing +500ms time=0.00 ready=3\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media canplaythrough +500ms time=0.00 ready=4\"}"
+    ],
+    ["/events", "{\"type\":\"step-start\",\"test\":\"t6-62d4c9\",\"step\":\"jump\",\"jump\":1,\"agoMs\":1}"],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media seeking +2987ms time=777.00 ready=4\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media suspend +2998ms time=777.00 ready=4\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media waiting +3167ms time=777.00 ready=3\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media canplay +3167ms time=777.00 ready=3\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media seeked +3199ms time=777.00 ready=3\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media playing +3199ms time=777.00 ready=3\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media canplaythrough +3200ms time=777.00 ready=4\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"jump\",\"test\":\"t6-62d4c9\",\"arm\":\"sws2\",\"to\":777,\"ms\":262,\"advanceMs\":328,\"landed\":777.1084082916552,\"stalled\":false,\"clock\":\"presented\",\"wasPaused\":false,\"dropped\":0}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"after jump 1: total=65 dropped=0 corrupted=0 decoded=? ready=4 net=2 buffered=774.7-785.5\"}"
+    ],
+    ["/events", "{\"type\":\"step-start\",\"test\":\"t6-62d4c9\",\"step\":\"jump\",\"jump\":2,\"agoMs\":1}"],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media seeking +5811ms time=1553.00 ready=4\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media suspend +5825ms time=1553.00 ready=4\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media waiting +6120ms time=1553.00 ready=2\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media canplay +6120ms time=1553.00 ready=3\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media canplaythrough +6126ms time=1553.00 ready=4\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media seeked +6127ms time=1553.00 ready=4\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media playing +6127ms time=1553.00 ready=4\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"jump\",\"test\":\"t6-62d4c9\",\"arm\":\"sws2\",\"to\":1553,\"ms\":null,\"advanceMs\":423,\"landed\":1554.1103523336808,\"stalled\":false,\"clock\":\"presented\",\"wasPaused\":false,\"dropped\":0}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"after jump 2: total=14 dropped=0 corrupted=0 decoded=? ready=4 net=2 buffered=1552.8-1580.8 paused=false seeking=false ended=false time=1555.15 moved1s=1.04 rate=1 canvas=changed(diff=69853,lit=57403)\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media stalled +10677ms time=1557.56 ready=4\"}"
+    ],
+    ["/events", "{\"type\":\"step-start\",\"test\":\"t6-62d4c9\",\"step\":\"jump\",\"jump\":3,\"agoMs\":1}"],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media seeking +10781ms time=444.00 ready=4\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media suspend +10796ms time=444.00 ready=4\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media waiting +11879ms time=444.00 ready=2\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media canplay +11880ms time=444.00 ready=3\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media playing +11880ms time=444.00 ready=3\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media seeked +11880ms time=444.00 ready=3\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media canplaythrough +11912ms time=444.00 ready=4\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"after jump 3: total=67 dropped=0 corrupted=0 decoded=? ready=4 net=2 buffered=441.5-491.0 paused=false seeking=false ended=false time=446.15 moved1s=1.03 rate=1 canvas=changed(diff=7086,lit=27400)\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"jump\",\"test\":\"t6-62d4c9\",\"arm\":\"sws2\",\"to\":444,\"ms\":null,\"advanceMs\":1238,\"landed\":445.12315566731644,\"stalled\":false,\"clock\":\"presented\",\"wasPaused\":false,\"dropped\":0}"
+    ],
+    ["/events", "{\"type\":\"step-start\",\"test\":\"t6-62d4c9\",\"step\":\"jump\",\"jump\":4,\"agoMs\":1}"],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media seeking +16567ms time=1997.00 ready=4\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media suspend +16583ms time=1997.00 ready=4\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media waiting +16816ms time=1997.00 ready=3\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media canplay +16816ms time=1997.00 ready=3\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media seeked +16840ms time=1997.00 ready=3\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media playing +16840ms time=1997.00 ready=3\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media canplaythrough +16840ms time=1997.00 ready=4\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"after jump 4: total=58 dropped=0 corrupted=0 decoded=? ready=4 net=2 buffered=1994.9-2000.5 paused=false seeking=false ended=false time=1999.14 moved1s=1.03 rate=1 canvas=changed(diff=5382,lit=175825)\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"jump\",\"test\":\"t6-62d4c9\",\"arm\":\"sws2\",\"to\":1997,\"ms\":null,\"advanceMs\":386,\"landed\":1998.112939917317,\"stalled\":false,\"clock\":\"presented\",\"wasPaused\":false,\"dropped\":0}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media stalled +21369ms time=2001.53 ready=4\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media seeking +21480ms time=1220.00 ready=4\"}"
+    ],
+    ["/events", "{\"type\":\"step-start\",\"test\":\"t6-62d4c9\",\"step\":\"jump\",\"jump\":5,\"agoMs\":0}"],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media suspend +21487ms time=1220.00 ready=4\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media waiting +21710ms time=1220.00 ready=2\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media canplay +21711ms time=1220.00 ready=3\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media seeked +21711ms time=1220.00 ready=3\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media playing +21711ms time=1220.00 ready=3\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"media canplaythrough +21733ms time=1220.00 ready=4\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"debug\",\"src\":\"page\",\"test\":\"t6-62d4c9\",\"line\":\"after jump 5: total=50 dropped=0 corrupted=0 decoded=? ready=4 net=2 buffered=1218.3-1304.4 paused=false seeking=false ended=false time=1222.15 moved1s=1.03 rate=1 canvas=changed(diff=34563,lit=68255)\"}"
+    ],
+    [
+      "/events",
+      "{\"type\":\"jump\",\"test\":\"t6-62d4c9\",\"arm\":\"sws2\",\"to\":1220,\"ms\":null,\"advanceMs\":356,\"landed\":1221.1204254583376,\"stalled\":false,\"clock\":\"presented\",\"wasPaused\":false,\"dropped\":0}"
+    ],
+    ["/events", "{\"type\":\"test-done\",\"test\":\"t6-62d4c9\"}"]
+  ],
+  "failed": [
+    ["/events", "{\"type\":\"test-build\",\"test\":\"replay-failed\",\"build\":\"report-replay\"}"],
+    ["/events", "{\"type\":\"step-start\",\"test\":\"replay-failed\",\"step\":\"load\",\"agoMs\":2}"],
+    ["/events", "{\"type\":\"test-failed\",\"test\":\"replay-failed\",\"reason\":\"Error: Replay stopped\"}"]
+  ]
+}

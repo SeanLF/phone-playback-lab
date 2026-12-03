@@ -1,22 +1,19 @@
 // The current player (playsvideo engine: hls.js over ManagedMediaSource), timed with measure().
 import { PlaysVideoEngine } from 'playsvideo';
 import { measure } from './measure.ts';
-import { attachPlayerStatus } from './player-status.ts';
 import { createReport } from './report.ts';
-import { askedJumps, DEFAULT_JUMPS, DEFAULT_SRC } from './test-media.ts';
+import { askedJumps, DEFAULT_SRC } from './test-media.ts';
 
 const q = new URLSearchParams(location.search);
 const seeks = askedJumps(q);
-const report = createReport(seeks ?? DEFAULT_JUMPS, q.get('r') ?? '');
+const report = createReport(q.get('r') ?? '');
 const log = report.log;
 const v = document.getElementById('v') as HTMLVideoElement;
-const status = attachPlayerStatus(v);
 const engine = new PlaysVideoEngine(v);
 let finished = false;
 engine.addEventListener('error', (e: Event) => {
   const d = (e as CustomEvent).detail;
   if (finished) return;
-  status.fail(String(d?.message ?? d));
   report.fail(`engine ${d?.message ?? d}`);
 });
 const t0 = performance.now();
